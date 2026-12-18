@@ -1,12 +1,12 @@
 # Damascus vegetation assets
 
-The Umayyad Square browser scene uses three pinned CC0 glTF assets from Tevy. It loads the low-detail LOD2 variants for mobile performance and shares geometry/materials through `THREE.InstancedMesh` rather than creating one draw call per tree.
+The Umayyad Square browser scene uses three pinned CC0 glTF assets from Tevy. It loads the detailed LOD1 variants for mobile performance and shares geometry/materials through `THREE.InstancedMesh` rather than creating one draw call per tree.
 
-| Asset | Scene use | Runtime model | LOD2 detail |
+| Asset | Scene use | Runtime model | LOD1 detail |
 |---|---|---|---:|
-| [Plane Tree](https://tevy.dev/models/plane-tree) | Main broad-canopy Damascus street/park tree | https://tevy.dev/models/plane-tree/v1/lod2.glb | 4,736 triangles · 550 KB |
-| [Olive Tree](https://tevy.dev/models/olive-tree) | Mediterranean garden variation | https://tevy.dev/models/olive-tree/v1/lod2.glb | 1,062 triangles · 428 KB |
-| [Mature Italian Cypress](https://tevy.dev/models/italian-cypress-mature) | Narrow vertical accent tree | https://tevy.dev/models/italian-cypress-mature/v1/lod2.glb | 4,262 triangles · 422 KB |
+| [Plane Tree](https://tevy.dev/models/plane-tree) | Main broad-canopy Damascus street/park tree | https://tevy.dev/models/plane-tree/v1/lod1.glb | 20,272 triangles · 1.6 MB |
+| [Olive Tree](https://tevy.dev/models/olive-tree) | Mediterranean garden variation | https://tevy.dev/models/olive-tree/v1/lod1.glb | 7,396 triangles · 1.2 MB |
+| [Mature Italian Cypress](https://tevy.dev/models/italian-cypress-mature) | Narrow vertical accent tree | https://tevy.dev/models/italian-cypress-mature/v1/lod1.glb | 14,388 triangles · 1.2 MB |
 
 All three assets are listed as **CC0 1.0** by their publisher. The URLs are version-pinned (`v1`) so an upstream update cannot silently change the scene. The app loads them from the publisher's CDN at runtime; they are not yet mirrored into this repository, so first-time loading requires network access to `tevy.dev`.
 
