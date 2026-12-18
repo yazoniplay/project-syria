@@ -395,6 +395,97 @@ function addBuildingFeature(feature){
     }
   }
 }
+function addLandmarkBuildings(){
+  const stone=new THREE.MeshStandardMaterial({color:0xd9d3c5,roughness:.82});
+  const paleStone=new THREE.MeshStandardMaterial({color:0xe7e1d4,roughness:.78});
+  const concrete=new THREE.MeshStandardMaterial({color:0xb8b3a8,roughness:.94});
+  const darkStone=new THREE.MeshStandardMaterial({color:0x77766f,roughness:.88});
+  const glass=new THREE.MeshStandardMaterial({color:0x233d48,roughness:.2,metalness:.18});
+  const litGlass=new THREE.MeshStandardMaterial({color:0x283c42,roughness:.22,emissive:0xffc77a,emissiveIntensity:0});
+  const metal=new THREE.MeshStandardMaterial({color:0x777b79,roughness:.48,metalness:.55});
+  const box=(root,w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;root.add(m);return m;};
+  const addSign=(root,label,x,y,z,width)=>{
+    const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=128;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,1024,128);
+    ctx.fillStyle='#303c40';ctx.font='600 54px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,512,66);
+    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+    const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.82,side:THREE.DoubleSide});
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,2.1),mat);mesh.position.set(x,y,z);root.add(mesh);
+  };
+  const addUplight=(root,x,y,z,color=0xffd49a)=>{
+    const light=new THREE.PointLight(color,0,42,2);light.position.set(x,y,z);root.add(light);nightLights.push(light);
+  };
+
+  // Damascus Opera House: the OSM point is real; the massing is a careful
+  // visual reconstruction of its low, pale, cube-like marble complex.
+  {
+    const p=toLocal(33.5123812,36.2784335),g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
+    box(g,62,1.1,50,concrete,0,.55,0);
+    box(g,54,15.8,42,stone,0,8.5,0);
+    box(g,38,5.2,29,paleStone,0,19,1);
+    box(g,32,11.8,.72,glass,0,8.1,-21.45);
+    box(g,36,.55,1.1,paleStone,0,14.4,-21.7);
+    for(let i=0;i<12;i++){
+      const x=-23.1+i*4.2;
+      box(g,.58,9.5,.72,paleStone,x,7.2,-22.1);
+      box(g,.9,.42,1.05,stone,x,2.5,-22.1);
+      box(g,.9,.42,1.05,stone,x,12,-22.1);
+    }
+    for(let i=0;i<4;i++)box(g,5.8,.42,2.4,paleStone,0,.7,-27-i*2.15);
+    for(let i=0;i<8;i++)box(g,.12,10,.14,metal,-15.5+i*4.4,8,-21.9);
+    box(g,18,7,8,glass,0,7.7,21.25);
+    for(let i=0;i<7;i++)box(g,.16,7,.2,metal,-8+i*2.65,7.7,21.7);
+    addSign(g,'DAMASCUS OPERA HOUSE',0,14.1,-22.05,25);
+    addUplight(g,-20,1,-22);addUplight(g,0,1,-24);addUplight(g,20,1,-22);addUplight(g,-18,1,18);addUplight(g,18,1,18);
+  }
+
+  // National Library: nine-storey civic block with a stepped annex and
+  // strong horizontal floor bands, placed at its mapped location.
+  {
+    const p=toLocal(33.51508,36.27764),g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
+    box(g,74,1.2,52,concrete,0,.6,0);
+    box(g,62,30.5,39,stone,0,16.45,0);
+    box(g,23,20,22,paleStone,-42,11,7);
+    box(g,29,4.2,25,paleStone,0,33.8,-1);
+    box(g,27,25,.5,glass,0,15.5,19.82);
+    for(let floor=1;floor<9;floor++)box(g,63,.28,39,darkStone,0,floor*3.35,0);
+    for(let i=0;i<13;i++){
+      const x=-28+i*4.65;
+      box(g,.32,28,.55,paleStone,x,16.3,20.05);
+    }
+    for(let floor=0;floor<9;floor++){
+      const y=2.15+floor*3.25;
+      for(let j=0;j<12;j++)box(g,2.25,1.42,.22,glass,-26+j*4.7,y,20.16);
+    }
+    box(g,20,1,8,paleStone,0,.7,27);
+    for(let i=0;i<5;i++)box(g,20,.35,2.1,paleStone,0,.45,-27-i*2);
+    addSign(g,'NATIONAL LIBRARY',0,31.2,20.25,23);
+    addUplight(g,-24,1,21);addUplight(g,0,1,23);addUplight(g,24,1,21);
+  }
+
+  // Sheraton Damascus: a hotel podium and mid/high-rise tower. The point
+  // location is mapped; floor count is a visual approximation, not survey data.
+  {
+    const p=toLocal(33.5131629,36.2737475),g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
+    box(g,44,1.2,32,concrete,0,.6,0);
+    box(g,42,6,30,stone,0,4.2,0);
+    box(g,29,39,21,paleStone,0,26.7,0);
+    box(g,31,.7,23,darkStone,0,7.2,0);
+    for(let floor=0;floor<11;floor++){
+      const y=9+floor*3.35;
+      box(g,30,.28,22,darkStone,0,y,0);
+      for(let j=0;j<7;j++){
+        const x=-12.2+j*4.05;
+        box(g,2.35,1.9,.18,glass,x,y+1.25,10.62);
+        box(g,2.35,1.9,.18,glass,x,y+1.25,-10.62);
+      }
+    }
+    for(let i=0;i<5;i++)box(g,.38,37,.55,stone,-14.7+i*7.35,26.5,10.8);
+    box(g,12,1.1,3,concrete,0,47,0);
+    addSign(g,'SHERATON',0,46.6,10.95,12);
+    addUplight(g,-16,1,11);addUplight(g,0,1,13);addUplight(g,16,1,11);
+  }
+}
 function addLandPolygon(feature,kind){
   const g=feature.geometry;
   const polygons=g?.type==='Polygon'?[g.coordinates]:g?.type==='MultiPolygon'?g.coordinates:[];
@@ -794,6 +885,7 @@ async function load(){
     if(!res.ok)throw Error('Map file returned HTTP '+res.status);
     const data=await res.json();
     if(!Array.isArray(data.features))throw Error('Packaged map file is invalid');
+    addLandmarkBuildings();
     // Draw land cover first, then buildings and roads.
     const squareFeature=data.features.find(f=>f.properties?.wikidata==='Q7881221'&&f.properties?.place==='square'&&['Polygon','MultiPolygon'].includes(f.geometry?.type));
     if(squareFeature)addSquareIsland(squareFeature);
@@ -857,7 +949,7 @@ async function load(){
   }
 }
 await load();
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.16:2.0;hemi.intensity=enabled?.34:1.25;fill.intensity=enabled?.12:.38;scene.background=enabled?new THREE.Color(0x101a2a):skyTexture;scene.fog.color.setHex(enabled?0x111a28:0xc6bca9);renderer.toneMappingExposure=enabled?.88:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.15:0;lampGlowMat.emissiveIntensity=enabled?2.2:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.62:.08;fountainJetMat.emissiveIntensity=enabled?1.05:.3;for(const light of nightLights)light.intensity=enabled?2.0:0;for(const light of fountainNightLights)light.intensity=enabled?12:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.12:2.15;hemi.intensity=enabled?.28:1.32;fill.intensity=enabled?.18:.48;scene.background=enabled?new THREE.Color(0x101a2a):skyTexture;scene.fog.color.setHex(enabled?0x111a28:0xc6bca9);renderer.toneMappingExposure=enabled?.88:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.15:0;lampGlowMat.emissiveIntensity=enabled?2.2:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.62:.08;fountainJetMat.emissiveIntensity=enabled?1.05:.3;for(const light of nightLights)light.intensity=enabled?2.0:0;for(const light of fountainNightLights)light.intensity=enabled?12:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0};camera.rotation.set(pitch,yaw,0,'YXZ');function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}
