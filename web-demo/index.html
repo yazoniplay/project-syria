@@ -130,9 +130,17 @@ const frameMat=new THREE.MeshStandardMaterial({color:0xd9cbb4,roughness:.9});
 const balconyMat=new THREE.MeshStandardMaterial({color:0x786f63,roughness:.85});
 const doorMat=new THREE.MeshStandardMaterial({color:0x60432f,roughness:.9});
 const parapetMat=new THREE.MeshStandardMaterial({color:0xb8a991,roughness:1});
+const sillMat=new THREE.MeshStandardMaterial({color:0xc9bca6,roughness:.92});
+const acMat=new THREE.MeshStandardMaterial({color:0xd5d2c8,roughness:.72,metalness:.08});
+const acGrilleMat=new THREE.MeshStandardMaterial({color:0x596064,roughness:.8,metalness:.12});
+const corniceMat=new THREE.MeshStandardMaterial({color:0xb9a88f,roughness:.95});
 const doorInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,2.2,.16),doorMat,5000);
 const parapetInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.48,.25),parapetMat,12000);
-doorInstances.count=0;parapetInstances.count=0;scene.add(doorInstances,parapetInstances);
+const sillInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.3,.12,.24),sillMat,55000);
+const acInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.78,.48,.38),acMat,18000);
+const acGrilleInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.52,.22,.025),acGrilleMat,18000);
+const corniceInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.18,.3),corniceMat,18000);
+doorInstances.count=0;parapetInstances.count=0;sillInstances.count=0;acInstances.count=0;acGrilleInstances.count=0;corniceInstances.count=0;scene.add(doorInstances,parapetInstances,sillInstances,acInstances,acGrilleInstances,corniceInstances);
 const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,55000);
 const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,55000);
 const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,12000);
@@ -351,10 +359,19 @@ function addBuildingFeature(feature){
       for(let floor=0;floor<floors;floor++){
         const wy=1.25+floor*3;
         if(wy>height-1)continue;
+        if(floor>0&&corniceInstances.count<corniceInstances.instanceMatrix.count){
+          _dummy.position.set((a.x+b.x)/2,Math.min(height-.35,floor*floorHeight),(a.z+b.z)/2);_dummy.rotation.set(0,angle,0);_dummy.scale.set(len,1,1);_dummy.updateMatrix();corniceInstances.setMatrixAt(corniceInstances.count++,_dummy.matrix);
+        }
         for(let j=0;j<steps;j++){
           const t=(j+.5)/steps,wx=a.x+dx*t+nx*.09,wz=a.z+dz*t+nz*.09;
           const ww=Math.min(1.05,len/steps*.42);_dummy.position.set(wx,wy,wz);_dummy.rotation.set(0,angle,0);_dummy.scale.set(ww+ .22,1.38,1);_dummy.updateMatrix();if(frameInstances.count<frameInstances.instanceMatrix.count)frameInstances.setMatrixAt(frameInstances.count++,_dummy.matrix);
           addWindow(wx+nx*.055,wy,wz+nz*.055,angle,ww,1.12);
+          if(sillInstances.count<sillInstances.instanceMatrix.count){_dummy.position.set(wx,wy-.69,wz+nz*.13);_dummy.rotation.set(0,angle,0);_dummy.scale.set(ww+.28,1,1);_dummy.updateMatrix();sillInstances.setMatrixAt(sillInstances.count++,_dummy.matrix);}
+          if(((buildingCount*13+floor*7+j*3)%5)===0&&acInstances.count<acInstances.instanceMatrix.count){
+            const ax=wx+dx/len*.68,az=wz+dz/len*.68;
+            _dummy.position.set(ax+nx*.22,wy-.34,az+nz*.22);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();acInstances.setMatrixAt(acInstances.count++,_dummy.matrix);
+            _dummy.position.set(ax+nx*.42,wy-.34,az+nz*.42);_dummy.updateMatrix();acGrilleInstances.setMatrixAt(acGrilleInstances.count++,_dummy.matrix);
+          }
           if(floor===0&&j%2===0&&len>8&&balconyInstances.count<balconyInstances.instanceMatrix.count){
             _dummy.position.set(wx+nx*.48,wy-.72,wz+nz*.48);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();balconyInstances.setMatrixAt(balconyInstances.count++,_dummy.matrix);
             _dummy.position.set(wx+nx*.93,wy-.32,wz+nz*.93);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();railInstances.setMatrixAt(railInstances.count++,_dummy.matrix);
@@ -373,7 +390,11 @@ function addLandPolygon(feature,kind){
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
     const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),landMaterials[kind]||landMaterials.residential);
     mesh.rotation.x=-Math.PI/2;mesh.position.y=kind==='water'?.012:-.018;scene.add(mesh);greenCount++;
-    if(kind==='park'||kind==='garden')plantParkTrees(pts,kind==='park'?12:5);
+    if(kind==='park'||kind==='garden'){
+      const area=Math.abs(pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z;},0))/2;
+      const wanted=THREE.MathUtils.clamp(Math.round(area/(kind==='park'?115:82)),kind==='park'?5:3,kind==='park'?42:24);
+      plantParkTrees(pts,wanted);
+    }
   }
 }
 function addSquareIsland(feature){
@@ -466,7 +487,7 @@ const TREE_ASSETS=[
   {id:'olive',url:'https://tevy.dev/models/olive-tree/v1/lod1.glb',baseScale:.92},
   {id:'cypress',url:'https://tevy.dev/models/italian-cypress-mature/v1/lod1.glb',baseScale:.56}
 ];
-function addTree(x,z,scale=1){if(treePlacements.length>=1200)return;treePlacements.push({x,z,scale,rotation:Math.sin(x*12.9898+z*78.233)*Math.PI});treeCount=treePlacements.length;}
+function addTree(x,z,scale=1){if(treePlacements.length>=2400)return;treePlacements.push({x,z,scale,rotation:Math.sin(x*12.9898+z*78.233)*Math.PI});treeCount=treePlacements.length;}
 async function buildVegetation(){
   if(!treePlacements.length)return;
   status.textContent='Loading detailed Damascus vegetation…';
@@ -799,8 +820,7 @@ async function load(){
     }
     tankBody.instanceMatrix.needsUpdate=true;tankTop.instanceMatrix.needsUpdate=true;
     windowInstances.instanceMatrix.needsUpdate=true;frameInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;railInstances.instanceMatrix.needsUpdate=true;
-    doorInstances.instanceMatrix.needsUpdate=true;parapetInstances.instanceMatrix.needsUpdate=true;
-    doorInstances.computeBoundingSphere();parapetInstances.computeBoundingSphere();
+    for(const inst of [doorInstances,parapetInstances,sillInstances,acInstances,acGrilleInstances,corniceInstances]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
     trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
     for(const inst of [lampPoleInstances,lampArmInstances,lampHeadInstances,lampGlowInstances]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
     if(!buildingCount&&!roadCount)throw Error('The packaged tile contains no supported roads or buildings');
