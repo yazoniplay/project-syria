@@ -15,7 +15,7 @@ The goal is a continuous open world built from properly licensed geographic data
 
 ## Planned technology
 
-- **Engine:** Unreal Engine 5 (target; exact version to be pinned when the project is bootstrapped).
+- **Engine:** Unreal Engine 5 target; exact version will be pinned when the project is bootstrapped.
 - **World data:** OpenStreetMap and appropriately licensed elevation datasets, with source and license metadata retained.
 - **World layout:** georeferenced coordinates converted into a stable local game coordinate system.
 - **Streaming:** offline-prepared geographic tiles, runtime streaming, distance-based detail and predictive loading.
@@ -26,11 +26,19 @@ The goal is a continuous open world built from properly licensed geographic data
 - `Docs/ARCHITECTURE.md` — system boundaries and coordinate strategy.
 - `Docs/CHUNK-STREAMING.md` — tile layout and seamless streaming requirements.
 - `Docs/WORLD-DATA.md` — data sources, licensing and import pipeline.
+- `Docs/UNREAL-IMPORT.md` — importing projected terrain as Unreal Landscape heightmaps.
 - `Docs/ROADMAP.md` — milestones and acceptance criteria.
+- `Tools/GeoPipeline/` — Python tools for acquiring, validating and preparing geographic data.
 
 ## Current status
 
-**Phase 0 — design and data foundations.** This repository currently contains project documentation, not a playable Unreal project. The next milestone is a small, reproducible geographic-data prototype for one test area before processing the entire country.
+**Phase 1 — geographic proof of concept in progress.**
+
+The live Damascus data smoke test has successfully downloaded a Copernicus GLO-90 elevation tile, extracted 32,507 OpenStreetMap features from the public Syria extract, and generated 172 deterministic 1 km vector tiles. The generated source data and manifests are stored in a GitHub Actions artifact.
+
+The GeoPipeline now also has an Unreal Landscape R16 heightmap exporter. It resamples projected elevation tiles to valid (2^n+1) sample dimensions, requires a shared regional elevation range to avoid tile-to-tile vertical steps, and rejects unresolved nodata. Automated tests are running in GitHub Actions.
+
+This repository does **not** contain a playable Unreal world yet. Engine import, coordinate validation, terrain-edge checks and runtime streaming remain ahead.
 
 ## Non-goals for the first prototype
 
