@@ -22,25 +22,79 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Restore the prebuilt Damascus OSM tile once
-        if: ${{ !hashFiles('web-demo/data/damascus-1km.geojson') }}
-        uses: actions/download-artifact@v4
+      - name: Set up Python for the one-time Umayyad Square map build
+        if: ${{ !hashFiles('web-demo/data/umayyad-square.geojson') }}
+        uses: actions/setup-python@v5
         with:
-          name: damascus-copernicus-dem-test
-          path: /tmp/damascus-source
-          repository: yazoniplay/project-syria
-          run-id: 50311972811
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Add the map tile to the repository
-        if: ${{ !hashFiles('web-demo/data/damascus-1km.geojson') }}
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: Tools/GeoPipeline/pyproject.toml
+      - name: Install Osmium
+        if: ${{ !hashFiles('web-demo/data/umayyad-square.geojson') }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes osmium-tool
+      - name: Install Project Syria GeoPipeline
+        if: ${{ !hashFiles('web-demo/data/umayyad-square.geojson') }}
+        run: python -m pip install -e Tools/GeoPipeline
+      - name: Download public Syria OpenStreetMap data
+        if: ${{ !hashFiles('web-demo/data/umayyad-square.geojson') }}
+        run: syria-geo fetch-geofabrik --output /tmp/syria-latest.osm.pbf
+      - name: Build a fresh map around the Damascene Sword at Umayyad Square
+        if: ${{ !hashFiles('web-demo/data/umayyad-square.geojson') }}
         run: |
           mkdir -p web-demo/data
-          cp /tmp/damascus-source/vector-tiles/x+00248_y+03712/tile.geojson web-demo/data/damascus-1km.geojson
+          osmium extract --strategy=smart \
+            --bbox 36.2700,33.5078,36.2850,33.5185 \
+            /tmp/syria-latest.osm.pbf \
+            -o /tmp/umayyad-square.osm.pbf
+          osmium export /tmp/umayyad-square.osm.pbf \
+            -o web-demo/data/umayyad-square.geojson
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("web-demo/data/umayyad-square.geojson")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          features = data.get("features", [])
+          buildings = sum(1 for f in features if "building" in (f.get("properties") or {}))
+          roads = sum(1 for f in features if "highway" in (f.get("properties") or {}))
+          monuments = [
+              f for f in features
+              if (f.get("properties") or {}).get("historic") == "monument"
+          ]
+          if len(features) < 100 or buildings < 20 or roads < 10:
+              raise SystemExit(
+                  f"Umayyad extract looks incomplete: {len(features)} features, "
+                  f"{buildings} buildings, {roads} roads"
+              )
+          metadata = {
+              "source": "Geofabrik public Syria OpenStreetMap extract",
+              "bbox_wgs84_west_south_east_north": [36.2700, 33.5078, 36.2850, 33.5185],
+              "spawn_landmark": "Damascene Sword monument, Umayyad Square",
+              "spawn_latitude": 33.51315,
+              "spawn_longitude": 36.27748,
+              "license": "Open Database License (ODbL) 1.0",
+              "attribution": "© OpenStreetMap contributors",
+              "feature_count": len(features),
+              "building_count": buildings,
+              "road_count": roads,
+              "historic_monument_features": len(monuments),
+          }
+          Path("web-demo/data/umayyad-square.metadata.json").write_text(
+              json.dumps(metadata, indent=2, ensure_ascii=False) + "\\n",
+              encoding="utf-8",
+          )
+          print(json.dumps(metadata, indent=2, ensure_ascii=False))
+          PY
+      - name: Save the prepared Umayyad Square map in the repository
+        if: ${{ !hashFiles('web-demo/data/umayyad-square.geojson') }}
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web-demo/data/damascus-1km.geojson
-          git commit -m "data: bundle Damascus OSM test tile"
-          git push
+          git add web-demo/data/umayyad-square.geojson web-demo/data/umayyad-square.metadata.json
+          git commit -m "data: add Umayyad Square Damascus map tile"
+          git push origin HEAD:main
       - uses: actions/configure-pages@v5
       # Each fresh workflow run creates exactly one github-pages artifact.
       - uses: actions/upload-pages-artifact@v3
