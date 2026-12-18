@@ -24,9 +24,9 @@ def _stable_feature_id(feature: dict[str, Any], index: int) -> str:
     """Return a stable source ID, falling back to a content-derived hash."""
     for candidate in (
         feature.get("id"),
-        feature.get("properties", {}).get("osm_id"),
-        feature.get("properties", {}).get("@id"),
-        feature.get("properties", {}).get("id"),
+        (feature.get("properties") or {}).get("osm_id"),
+        (feature.get("properties") or {}).get("@id"),
+        (feature.get("properties") or {}).get("id"),
     ):
         if candidate is not None:
             return str(candidate)
