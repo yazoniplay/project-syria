@@ -59,7 +59,13 @@ jobs:
                   continue
               if not projected.intersects(clip):
                   continue
-              local = transform_geometry(local_transform, projected)
+              # Keep only the 650 m x 550 m production context. Intersecting
+              # features are clipped to the tile instead of carrying entire
+              # long road/building geometries thousands of metres outside it.
+              clipped = projected.intersection(clip)
+              if clipped.is_empty:
+                  continue
+              local = transform_geometry(local_transform, clipped)
               props = dict(feature.get("properties") or {})
               props["_source_id"] = feature.get("id")
               features.append({
