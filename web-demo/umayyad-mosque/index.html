@@ -13,7 +13,7 @@
 <body><div id="view"></div>
 <div id="top"><div class="panel"><div class="brand">PROJECT SYRIA / LANDMARK 001</div><div class="sub">GREAT UMAYYAD MOSQUE · DAMASCUS</div></div><div class="panel status" id="status">Loading real site geometry…</div></div>
 <div id="hint">Loading mapped mosque footprint and Old City context…</div><div id="controls"><div id="stick"></div></div><div id="look"></div>
-<div id="legend"><b>Architectural blockout · v0.3</b><br>Three separate minaret forms at mapped locations. Jesus Minaret: documented 77 m. Bride and Qaitbay heights are estimates. Treasury pavilion placement is provisional; exact footprint not found in OSM. Interior details still need measured plans.</div>
+<div id="legend"><b>Architectural blockout · v0.4</b><br>Measured site footprint, three mapped minaret anchors, two-tier arcades and separate Treasury, ablution and Clock pavilions. Pavilion positions and unmeasured elevations remain plan-based estimates.</div>
 <div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · local projected metres · ODbL</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -38,6 +38,13 @@ function makeMarbleTexture(){
   for(let i=0;i<18000;i++){const x=rand()*512,y=rand()*512;ctx.fillStyle=rand()>.5?'rgba(255,255,255,.025)':'rgba(80,72,63,.018)';ctx.fillRect(x,y,1,1);}
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,2);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
 }
+function makeMosaicTexture(){
+  const c=document.createElement('canvas');c.width=512;c.height=512;const ctx=c.getContext('2d');ctx.fillStyle='#182c35';ctx.fillRect(0,0,512,512);
+  const palette=['#b99b51','#d1b66f','#e0cf9a','#2e6570','#437f7d','#a66e46','#657b66','#e5d7b6'];let seed=7612;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  for(let y=0;y<512;y+=32)for(let x=0;x<512;x+=32){const m=5+rand()*6;ctx.beginPath();ctx.moveTo(x+rand()*m,y+rand()*m);ctx.lineTo(x+32-rand()*m,y+rand()*m);ctx.lineTo(x+32-rand()*m,y+32-rand()*m);ctx.lineTo(x+rand()*m,y+32-rand()*m);ctx.closePath();ctx.fillStyle=palette[Math.floor(rand()*palette.length)];ctx.fill();ctx.strokeStyle='rgba(24,30,31,.7)';ctx.lineWidth=2;ctx.stroke();}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1,1);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
+}
+const mosaicMap=makeMosaicTexture();
 mat.stone.map=makeStoneTexture('#bdb098',19);mat.wall.map=makeStoneTexture('#b9aa92',47);mat.column.map=makeStoneTexture('#d3c4a8',91);mat.roof.map=makeStoneTexture('#817a6d',123);mat.court.map=makeMarbleTexture();
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(720,620),mat.ground);ground.rotation.x=-Math.PI/2;ground.position.y=-.35;ground.receiveShadow=true;scene.add(ground);
 let active=scene;const buildingGeos=[],roofGeos=[],roadGeos=[];
@@ -112,8 +119,31 @@ function addMinaret(f,kind){const pt=pointList(f.geometry)[0];if(!pt)return;cons
  else{towerBox(g,9,.9,9,0,.45,0,trim);towerBox(g,6.5,18,6.5,0,10,0,stone);for(const y of [5.5,10.5,15.5,20.5])towerGallery(g,8.1,y);towerBox(g,5.2,1.2,5.2,0,22,0,lead);towerCyl(g,2.8,3.4,7,0,26,0,8,stone);towerCyl(g,.08,2.8,5,0,32,0,8,lead);}
 }
 function addGate(feature,side){const pt=pointList(feature.geometry)[0];if(!pt)return;const [x,north]=pt,z=-north;box(7,.22,7,x,.11,z,mat.stone);if(side==='north'||side==='south'){for(const dx of [-3,3])box(1.05,5.8,3.5,x+dx,2.9,z,mat.wall);arch(x-3.5,z-1.65,x+3.5,z-1.65,5.3,2.15,.42);arch(x-3.5,z+1.65,x+3.5,z+1.65,5.3,2.15,.42);box(8,.55,4.2,x,7.2,z,mat.column);}else{for(const dz of [-3,3])box(3.5,5.8,1.05,x,2.9,z+dz,mat.wall);arch(x-1.65,z-3.5,x-1.65,z+3.5,5.3,2.15,.42);arch(x+1.65,z-3.5,x+1.65,z+3.5,5.3,2.15,.42);box(4.2,.55,8,x,7.2,z,mat.column);}}
-function addTreasuryAt(x,z,parent=scene){const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);const stone=new THREE.MeshStandardMaterial({color:0xc2b395,roughness:.86}),mosaic=new THREE.MeshStandardMaterial({color:0x6f827b,roughness:.7});towerCyl(g,4.7,4.7,.55,0,.28,0,8,mat.stone);for(let i=0;i<8;i++){const a=i*Math.PI/4,px=Math.cos(a)*3.35,pz=Math.sin(a)*3.35;const col=new THREE.Mesh(new THREE.CylinderGeometry(.24,.3,5.5,12),stone);col.position.set(px,3.25,pz);col.castShadow=true;g.add(col);}towerCyl(g,4.5,4.5,.55,0,6.25,0,8,stone);towerCyl(g,4.1,4.4,2.4,0,7.7,0,8,mosaic);towerCyl(g,0,4.1,3.8,0,10.8,0,8,stone);towerCyl(g,.08,.08,1.1,0,13.2,0,8,mat.column);}
-function addFountainAt(x,z,parent=active){const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);const basin=new THREE.Mesh(new THREE.CylinderGeometry(4.1,4.35,.8,12),mat.stone);basin.position.y=.4;basin.castShadow=true;g.add(basin);const water=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.08,12),new THREE.MeshStandardMaterial({color:0x78999b,roughness:.28,metalness:.12}));water.position.y=.83;g.add(water);towerCyl(g,0,.38,2.4,0,2.05,0,8,mat.column);}
+function addTreasuryAt(x,z,parent=scene){const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);const stone=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.86,map:mat.stone.map}),mosaic=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.68,map:mosaicMap});towerCyl(g,4.7,4.7,.55,0,.28,0,8,mat.stone);for(let i=0;i<8;i++){const a=i*Math.PI/4,px=Math.cos(a)*3.35,pz=Math.sin(a)*3.35;const col=new THREE.Mesh(new THREE.CylinderGeometry(.24,.3,5.5,12),stone);col.position.set(px,3.25,pz);col.castShadow=true;g.add(col);}towerCyl(g,4.5,4.5,.55,0,6.25,0,8,stone);towerCyl(g,4.1,4.4,2.4,0,7.7,0,8,mosaic);towerCyl(g,0,4.1,3.8,0,10.8,0,8,stone);towerCyl(g,.08,.08,1.1,0,13.2,0,8,mat.column);}
+function addFountainAt(x,z,parent=active){
+  const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+  const waterMat=new THREE.MeshStandardMaterial({color:0x78999b,roughness:.24,metalness:.12});
+  const basin=new THREE.Mesh(new THREE.CylinderGeometry(4.1,4.35,.8,12),mat.stone);basin.position.y=.4;basin.castShadow=true;g.add(basin);
+  const water=new THREE.Mesh(new THREE.CylinderGeometry(3.75,3.75,.08,12),waterMat);water.position.y=.83;g.add(water);
+  const radius=3.45;
+  for(let i=0;i<8;i++){const a=i*Math.PI/4+Math.PI/8,px=Math.cos(a)*radius,pz=Math.sin(a)*radius;const c=new THREE.Mesh(new THREE.CylinderGeometry(.19,.25,4.2,12),mat.column);c.position.set(px,2.95,pz);c.castShadow=true;g.add(c);}
+  towerCyl(g,4.2,4.4,.4,0,5.25,0,8,mat.stone);
+  const canopy=new THREE.Mesh(new THREE.CylinderGeometry(4.45,4.7,.58,8),mat.roof);canopy.position.y=5.75;canopy.castShadow=true;g.add(canopy);
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(3.3,20,12,0,Math.PI*2,0,Math.PI/2),mat.roof);dome.position.y=6.0;dome.castShadow=true;g.add(dome);
+  towerCyl(g,.12,.28,1.05,0,9.3,0,8,mat.column);
+
+}
+function addClockPavilion(parent,x,z){
+  const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);
+  const dark=new THREE.MeshStandardMaterial({color:0x353c3a,roughness:.78,metalness:.1});
+  const bronze=new THREE.MeshStandardMaterial({color:0x9b8354,roughness:.55,metalness:.35});
+  const r=2.65;
+  for(let i=0;i<8;i++){const a=i*Math.PI/4+Math.PI/8,px=Math.cos(a)*r,pz=Math.sin(a)*r,c=new THREE.Mesh(new THREE.CylinderGeometry(.2,.27,5.0,12),mat.column);c.position.set(px,2.6,pz);c.castShadow=true;g.add(c);}
+  towerCyl(g,3.45,3.7,.55,0,5.1,0,8,mat.stone);
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(3.2,20,14,0,Math.PI*2,0,Math.PI/2),mat.roof);dome.position.y=5.45;dome.castShadow=true;g.add(dome);
+  towerCyl(g,.12,.3,1.05,0,8.75,0,8,bronze);
+  for(let i=0;i<4;i++){const a=i*Math.PI/2,px=Math.cos(a)*2.97,pz=Math.sin(a)*2.97;const disc=new THREE.Mesh(new THREE.CylinderGeometry(.52,.52,.12,24),dark);disc.position.set(px,4.4,pz);disc.rotation.set(Math.PI/2,0,-a);g.add(disc);const hand=new THREE.Mesh(new THREE.BoxGeometry(.045,.38,.055),bronze);hand.position.set(px,4.4,pz+Math.cos(a)*.08);hand.rotation.y=-a;g.add(hand);}
+}
 function addSaintJohnShrine(x,z,parent){const g=new THREE.Group();g.position.set(x,0,z);parent.add(g);const stone=new THREE.MeshStandardMaterial({color:0xc7b99f,roughness:.82}),accent=new THREE.MeshStandardMaterial({color:0x8c806c,roughness:.78});towerCyl(g,3.3,3.6,.55,0,.28,0,8,accent);for(let i=0;i<8;i++){const a=i*Math.PI/4,c=new THREE.Mesh(new THREE.CylinderGeometry(.2,.25,3.6,10),stone);c.position.set(Math.cos(a)*2.35,2.35,Math.sin(a)*2.35);c.castShadow=true;g.add(c);}towerCyl(g,3.2,3.2,.38,0,4.35,0,8,stone);towerCyl(g,0,3.1,2.3,0,5.65,0,8,accent);towerCyl(g,.06,.06,.7,0,7.15,0,8,mat.column);}
 
 function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
@@ -164,7 +194,7 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
   // No reliable OSM treasury footprint was found; this is a provisional
   // plan-position blockout rather than a claimed mapped coordinate.
   addTreasuryAt(-29,courtZ-1.5,interior);
-  addTreasuryAt(29,courtZ-1.5,interior); // Dome of the Clock: mirrored plan-position estimate.
+  addClockPavilion(interior,37,courtZ+1.5); // Eastern courtyard position is a plan-based estimate.
   addFountainAt(0,courtZ,interior);
 
   // Prayer hall / haram. Three long east-west aisles are divided by two
