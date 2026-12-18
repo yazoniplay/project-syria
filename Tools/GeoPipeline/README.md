@@ -38,6 +38,8 @@ syria-geo tile \
 
 The target CRS is deliberately not hard-coded yet. Syria crosses UTM zone boundaries, so the project must evaluate a country-wide coordinate strategy and quantify its distance/scale distortion before selecting one.
 
+The output tiles share the vector tiler's metric grid origin and tile naming. `--clip-bbox` optionally limits processing to a WGS84 test area; use it for small windows within large one-degree DEM source files, otherwise the tool may process every 1 km cell covered by the raster.
+
 ## Download the complete Syria OSM source extract
 
 For real country-scale work, use Geofabrik’s public Syria PBF extract instead of repeatedly querying Overpass:
