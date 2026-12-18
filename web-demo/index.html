@@ -82,7 +82,7 @@ for(let i=0;i<gp.count;i++){
 groundGeo.setAttribute('color',new THREE.Float32BufferAttribute(groundColors,3));
 const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.receiveShadow=true;scene.add(ground);
 // The spawn anchor is the Damascene Sword monument at Umayyad Square.
-const origin={lat:33.51315,lon:36.27748};const bounds={south:33.5078,west:36.2700,north:33.5185,east:36.2850};
+const origin={lat:33.51380,lon:36.27658};const bounds={south:33.5078,west:36.2700,north:33.5185,east:36.2850};
 const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
 function makeSurfaceTexture(base,seed){
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
@@ -378,15 +378,74 @@ function addLandPolygon(feature,kind){
 }
 function addSquareIsland(feature){
   const polygons=feature.geometry?.type==='Polygon'?[feature.geometry.coordinates]:feature.geometry?.type==='MultiPolygon'?feature.geometry.coordinates:[];
+  const flowerColors=[0xf1eee1,0xd9d3c7,0x76518d,0xb64c8c,0xe3bd55];
+  const flowerMats=flowerColors.map(color=>new THREE.MeshStandardMaterial({color,roughness:.72}));
+  const stemMat=new THREE.MeshStandardMaterial({color:0x385b35,roughness:1});
+  const flowerHeads=flowerMats.map(mat=>new THREE.InstancedMesh(new THREE.SphereGeometry(.12,7,5),mat,180));
+  const flowerStems=new THREE.InstancedMesh(new THREE.CylinderGeometry(.025,.035,.42,5),stemMat,720);
+  const hedgeMat=new THREE.MeshStandardMaterial({color:0x405e35,roughness:1});
+  const hedgeInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),hedgeMat,64);
+  const planterMat=new THREE.MeshStandardMaterial({color:0xaaa18f,roughness:.94});
+  const planterSoil=new THREE.MeshStandardMaterial({color:0x473d31,roughness:1});
+  const planterGreen=new THREE.MeshStandardMaterial({color:0x557447,roughness:1});
+  const planterInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(3.1,.82,1.25),planterMat,12);
+  const soilInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(2.82,.12,.98),planterSoil,12);
+  const shrubInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(.52,8,6),planterGreen,48);
   for(const poly of polygons){
     const ring=poly?.[0];if(!ring||ring.length<4)continue;
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
-    const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
-    const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),squarePavingMat);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.045;mesh.receiveShadow=true;scene.add(mesh);
-    const edge=ribbonGeometry(pts,.42,.105);if(edge)curbBatches.push(edge);
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
+    const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
+    const lawnMat=new THREE.MeshStandardMaterial({color:0x627a4d,roughness:1});
+    const lawn=new THREE.Mesh(new THREE.ShapeGeometry(shape),lawnMat);lawn.rotation.x=-Math.PI/2;lawn.position.y=-.038;lawn.receiveShadow=true;scene.add(lawn);
+    // A broad stone promenade follows the landscaped island's inner edge.
+    const walk=new THREE.Mesh(new THREE.RingGeometry(30.5,32.2,96),squarePavingMat);
+    walk.rotation.x=-Math.PI/2;walk.position.set(center.x,.018,center.z);walk.receiveShadow=true;scene.add(walk);
+    const curb=new THREE.Mesh(new THREE.TorusGeometry(32.25,.18,6,96),curbMat);
+    curb.rotation.x=Math.PI/2;curb.position.set(center.x,.12,center.z);scene.add(curb);
+    const edge=ribbonGeometry(pts,.48,.12);if(edge)curbBatches.push(edge);
+    // Five long, low flower beds form the layered planting visible around the monument.
+    for(let bed=0;bed<5;bed++){
+      const angle=bed*Math.PI*2/5-.42,rad=20.5;
+      const bx=center.x+Math.cos(angle)*rad,bz=center.z+Math.sin(angle)*rad;
+      const rotation=angle+Math.PI/2;
+      const soil=new THREE.Mesh(new THREE.CylinderGeometry(1,1,.22,32),planterSoil);
+      soil.position.set(bx,.11,bz);soil.rotation.y=rotation;soil.scale.set(7.7,1,2.7);soil.receiveShadow=true;scene.add(soil);
+      const border=new THREE.Mesh(new THREE.TorusGeometry(1,.055,5,48),planterMat);
+      border.position.set(bx,.24,bz);border.rotation.x=Math.PI/2;border.scale.set(7.65,2.65,1);scene.add(border);
+      for(let j=0;j<110;j++){
+        const seed=bed*173+j*37+11;
+        const u=((Math.sin(seed*12.9898)*43758.5453)%1+1)%1;
+        const v=((Math.sin(seed*78.233)*12345.6789)%1+1)%1;
+        const lx=(u*2-1)*6.9,lz=(v*2-1)*2.25;
+        if((lx*lx)/(6.9*6.9)+(lz*lz)/(2.25*2.25)>.88)continue;
+        const x=bx+Math.cos(rotation)*lx-Math.sin(rotation)*lz;
+        const z=bz+Math.sin(rotation)*lx+Math.cos(rotation)*lz;
+        const type=(j+bed*2)%flowerHeads.length;
+        const inst=flowerHeads[type],idx=inst.count++;
+        _dummy.position.set(x,.69+(j%3)*.035,z);_dummy.rotation.set(0,0,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();inst.setMatrixAt(idx,_dummy.matrix);
+        const si=flowerStems.count++;_dummy.position.set(x,.43,z);_dummy.scale.set(1,1,1);_dummy.updateMatrix();flowerStems.setMatrixAt(si,_dummy.matrix);
+      }
+    }
+    // Clipped evergreen mounds and stone troughs sit around the outer landscaped ring.
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI*2/48,rad=37.2;
+      _dummy.position.set(center.x+Math.cos(a)*rad,.58,center.z+Math.sin(a)*rad);
+      _dummy.rotation.set(0,-a,0);_dummy.scale.set(1.55,.72,.92);_dummy.updateMatrix();hedgeInstances.setMatrixAt(i,_dummy.matrix);
+    }
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI*2/12+.18,rad=42.2,x=center.x+Math.cos(a)*rad,z=center.z+Math.sin(a)*rad;
+      _dummy.position.set(x,.44,z);_dummy.rotation.set(0,-a,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();planterInstances.setMatrixAt(i,_dummy.matrix);
+      _dummy.position.set(x,.88,z);_dummy.updateMatrix();soilInstances.setMatrixAt(i,_dummy.matrix);
+      for(let j=0;j<4;j++){const aa=a+j*Math.PI/2;_dummy.position.set(x+Math.cos(aa)*.62,1.28,z+Math.sin(aa)*.25);_dummy.scale.set(.72,.62,.62);_dummy.updateMatrix();shrubInstances.setMatrixAt(i*4+j,_dummy.matrix);}
+    }
+    // Trees are deliberately placed on the outer edge so the central landmark stays visible.
+    for(let i=0;i<10;i++){const a=i*Math.PI*2/10+.2;addTree(center.x+Math.cos(a)*43.8,center.z+Math.sin(a)*43.8,.95+(i%3)*.12);}
     let perimeter=0;for(let i=1;i<pts.length;i++)perimeter+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z);
     for(let d=18;d<perimeter;d+=38){const p=pointAlong(pts,d);const dx=center.x-p.x,dz=center.z-p.z,len=Math.hypot(dx,dz)||1;addStreetLamp(p.x+dx/len*3.2,p.z+dz/len*3.2,Math.atan2(-dz,dx));}
+  }
+  for(const inst of [...flowerHeads,flowerStems,hedgeInstances,planterInstances,soilInstances,shrubInstances]){
+    inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();scene.add(inst);
   }
 }
 function addFountains(points){
@@ -714,7 +773,7 @@ async function load(){
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
       else if(p.natural==='water'||p.waterway==='river')addWaterway(f);
     }
-    await Promise.all([buildVegetation(),buildSquareFurniture(squareFeature),loadPBRTextures()]);
+    await Promise.all([buildVegetation(),loadPBRTextures()]);
     const fountainCount=addFountains(fountainPoints);
     addRoundaboutRoad();
     // Close multi-road junctions before batching to avoid visible holes at crossings.
