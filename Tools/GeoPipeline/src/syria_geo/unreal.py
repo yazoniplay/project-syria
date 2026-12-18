@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from pyproj import CRS
+from affine import Affine
 from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.warp import reproject
@@ -50,6 +51,11 @@ def export_unreal_heightmap(
             raise ValueError("Input DEM must use a projected CRS with metre units")
 
         bounds = tuple(source.bounds)
+        # Pad by one edge sample so interpolation at the exact tile boundary
+        # can use the nearest edge value instead of falling outside the raster.
+        source_data = source.read(1)
+        padded_source = np.pad(source_data, 1, mode="edge")
+        padded_transform = source.transform * Affine.translation(-1, -1)
         destination = np.full((size, size), np.nan, dtype=np.float32)
         spacing_x = (bounds[2] - bounds[0]) / (size - 1)
         spacing_y = (bounds[3] - bounds[1]) / (size - 1)
@@ -63,9 +69,9 @@ def export_unreal_heightmap(
             spacing_y,
         )
         reproject(
-            source=rasterio.band(source, 1),
+            source=padded_source,
             destination=destination,
-            src_transform=source.transform,
+            src_transform=padded_transform,
             src_crs=source.crs,
             src_nodata=source.nodata,
             dst_transform=destination_transform,
