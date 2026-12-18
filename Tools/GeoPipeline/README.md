@@ -81,6 +81,25 @@ syria-geo tile-dem \
 
 The command writes one compressed, single-band GeoTIFF per non-empty tile plus `elevation-manifest.json`. Every tile has exact metric bounds and a consistent pixel grid. The requested resolution is rounded to a whole number of pixels per tile, so the recorded actual pixel size can differ slightly. The source vertical datum is preserved and recorded; this tool does not convert vertical datums or correct elevation bias. Choose a target CRS only after projection screening.
 
+## Export a Damascus tile for Godot 4
+
+Install the optional GLB dependencies:
+
+```bash
+python -m pip install -e ".[glb]"
+```
+
+The DEM and OSM geometries must use the **same projected CRS in metres**. OSM coordinates must be projected easting/northing values, not WGS84 longitude/latitude. The exporter uses the DEM lower-left corner as the shared local origin and writes glTF Y-up coordinates (east = +X, up = +Y, north = -Z).
+
+```bash
+python export_godot_glb.py \
+  --dem ./build/damascus-elevation/x+00000_y+00000/elevation.tif \
+  --osm ./build/damascus-osm/x+00000_y+00000/tile-local.geojson \
+  --output ./build/damascus_tile.glb
+```
+
+The GLB contains three separate named nodes: `Ground`, `Roads`, and `Buildings`. Building heights use OSM `height` or `building:levels` tags (9 m fallback); road widths use OSM `width` where available and highway-class defaults otherwise. Road surfaces and building bases are sampled against the DEM. This is lightweight geometry, not photogrammetry; assign materials and collision shapes after importing into Godot.
+
 ## Fetch a small OSM test area
 
 Use a small bounding box around the first Damascus prototype area. Bounds are WGS84 in **south,west,north,east** order:
