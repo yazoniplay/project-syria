@@ -68,6 +68,53 @@ def test_splits_features_into_adjacent_metric_tiles(tmp_path: Path) -> None:
     assert saved_manifest["tile_count"] == 3
 
 
+def test_does_not_create_point_fragment_when_line_only_touches_tile_corner(tmp_path: Path) -> None:
+    target_crs = (
+        "+proj=tmerc +lat_0=0 +lon_0=0 +k=1 +x_0=0 +y_0=0 "
+        "+ellps=WGS84 +units=m +no_defs"
+    )
+    to_geo = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
+    line_geo = transform(to_geo.transform, LineString([(100, 100), (1000, 1000)]))
+    source = {
+        "type": "FeatureCollection",
+        "features": [{
+            "type": "Feature",
+            "id": "road-touch",
+            "properties": {},
+            "geometry": mapping(line_geo),
+        }],
+    }
+    input_path = tmp_path / "touch.geojson"
+    input_path.write_text(json.dumps(source), encoding="utf-8")
+
+    manifest = split_geojson(
+        input_path,
+        tmp_path / "tiles",
+        target_crs=target_crs,
+        tile_size_m=1000,
+    )
+
+    # The line belongs to the lower-left tile. Its endpoint touching the
+    # upper-right tile at one corner must not create a point-only fragment.
+    assert manifest["tile_count"] == 1
+    assert manifest["tiles"][0]["tile_id"] == "x+00000_y+00000"
+
+
+def test_rejects_geographic_target_crs(tmp_path: Path) -> None:
+    input_path = tmp_path / "empty.geojson"
+    input_path.write_text(
+        json.dumps({"type": "FeatureCollection", "features": []}),
+        encoding="utf-8",
+    )
+
+    try:
+        split_geojson(input_path, tmp_path / "out", target_crs="EPSG:4326")
+    except ValueError as error:
+        assert "projected CRS" in str(error)
+    else:
+        raise AssertionError("Expected geographic target CRS to be rejected")
+
+
 def test_rejects_non_positive_tile_size(tmp_path: Path) -> None:
     input_path = tmp_path / "empty.geojson"
     input_path.write_text(
