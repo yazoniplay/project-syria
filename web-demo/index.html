@@ -31,9 +31,10 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import { createHorizon, HAZE, FOG_NEAR, FOG_FAR } from './js/horizon.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();
-scene.fog=new THREE.Fog(0xc6bca9,260,1250);
+scene.fog=new THREE.Fog(HAZE.day,FOG_NEAR,FOG_FAR);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,1800);
 camera.position.set(-30,1.8,12);
 const isSmallScreen=matchMedia('(max-width: 800px)').matches;
@@ -46,19 +47,6 @@ renderer.toneMappingExposure=1.18;
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 host.appendChild(renderer.domElement);
-// A hand-authored atmospheric sky gradient gives the square a warm Damascus daylight horizon.
-const skyCanvas=document.createElement('canvas');skyCanvas.width=512;skyCanvas.height=256;
-const skyCtx=skyCanvas.getContext('2d');
-const skyGradient=skyCtx.createLinearGradient(0,0,0,256);
-skyGradient.addColorStop(0,'#4e81ad');
-skyGradient.addColorStop(.48,'#8fb3cc');
-skyGradient.addColorStop(.82,'#d2d3cf');
-skyGradient.addColorStop(1,'#e1d7c7');
-skyCtx.fillStyle=skyGradient;skyCtx.fillRect(0,0,512,256);
-const skyTexture=new THREE.CanvasTexture(skyCanvas);
-skyTexture.colorSpace=THREE.SRGBColorSpace;
-skyTexture.mapping=THREE.EquirectangularReflectionMapping;
-scene.background=skyTexture;
 const hemi=new THREE.HemisphereLight(0xe0edfa,0x766a59,1.25);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe6c6,2.0);
 sun.position.set(-115,175,85);sun.castShadow=true;
@@ -68,6 +56,8 @@ sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
 sun.shadow.camera.near=.5;sun.shadow.camera.far=650;
 sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
+// Sky, Mount Qasioun and the city beyond the mapped tile draw in a separate far-camera pass.
+const horizon=createHorizon({sunPosition:sun.position});
 const fill=new THREE.DirectionalLight(0xbdd9ec,.38);fill.position.set(90,65,-110);scene.add(fill);
 const nightLights=[];let nightMode=false;const lightingButton=document.querySelector('#lighting');
 const groundGeo=new THREE.PlaneGeometry(1000,1000,200,200);
@@ -1361,7 +1351,7 @@ async function load(){
   }
 }
 await load();
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;scene.background=enabled?new THREE.Color(0x101a2a):skyTexture;scene.fog.color.setHex(enabled?0x111a28:0xc6bca9);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault()});addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0},firstPerson=false;camera.rotation.set(pitch,yaw,0,'YXZ');
@@ -1435,6 +1425,6 @@ function updatePlayer(dt){
   camera.lookAt(target);
  }
 }
-const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);renderer.render(scene,camera)}tick();
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);horizon.render(renderer,scene,camera)}tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
 </script></body></html>
