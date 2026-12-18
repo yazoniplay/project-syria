@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from .osm import fetch_osm_geojson
 from .projection import DEFAULT_CANDIDATES, evaluate_projection
 from .tiler import split_geojson
 
@@ -32,6 +33,15 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--tile-size-m", type=float, default=1000.0)
     build.add_argument("--origin-x", type=float, default=0.0)
     build.add_argument("--origin-y", type=float, default=0.0)
+    osm = subparsers.add_parser(
+        "fetch-osm",
+        help="download a small OpenStreetMap test area from Overpass",
+    )
+    osm.add_argument("--bbox", required=True, help="south,west,north,east in WGS84 degrees")
+    osm.add_argument("--output", required=True, type=Path, help="output GeoJSON path")
+    osm.add_argument("--endpoint", default="https://overpass-api.de/api/interpreter")
+    osm.add_argument("--timeout-seconds", type=int, default=90)
+
     check = subparsers.add_parser(
         "projection-check",
         help="measure candidate CRS scale distortion over a GeoJSON boundary",
@@ -66,6 +76,21 @@ def main() -> None:
         print(
             f"Created {manifest['tile_count']} tiles from "
             f"{manifest['source_feature_count']} source features in {args.output}"
+        )
+    elif args.command == "fetch-osm":
+        try:
+            bbox = tuple(float(value.strip()) for value in args.bbox.split(","))
+        except ValueError as error:
+            raise SystemExit("--bbox must contain four comma-separated numbers") from error
+        if len(bbox) != 4:
+            raise SystemExit("--bbox must contain exactly four values")
+        metadata = fetch_osm_geojson(
+            bbox, args.output, endpoint=args.endpoint,
+            timeout_seconds=args.timeout_seconds,
+        )
+        print(
+            f"Fetched {metadata['feature_count']} OSM features to {args.output}. "
+            f"Attribution: {metadata['attribution']}"
         )
     elif args.command == "projection-check":
         candidates = {}
