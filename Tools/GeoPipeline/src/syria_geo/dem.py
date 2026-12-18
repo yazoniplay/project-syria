@@ -36,6 +36,7 @@ def tile_elevation_raster(
     origin_x: float = 0.0,
     origin_y: float = 0.0,
     resampling: str = "bilinear",
+    clip_bbox_wgs84: tuple[float, float, float, float] | None = None,
 ) -> dict[str, Any]:
     """Warp band 1 of a georeferenced DEM into metric GeoTIFF tiles.
 
@@ -85,6 +86,17 @@ def tile_elevation_raster(
             source.crs, target.to_wkt(), *source.bounds, densify_pts=41
         )
         min_x, min_y, max_x, max_y = bounds
+        if clip_bbox_wgs84 is not None:
+            south, west, north, east = clip_bbox_wgs84
+            if not (-90 <= south < north <= 90 and -180 <= west < east <= 180):
+                raise ValueError("clip_bbox_wgs84 must be valid south,west,north,east bounds")
+            clip_bounds = transform_bounds(
+                "EPSG:4326", target.to_wkt(), west, south, east, north, densify_pts=21
+            )
+            min_x, min_y = max(min_x, clip_bounds[0]), max(min_y, clip_bounds[1])
+            max_x, max_y = min(max_x, clip_bounds[2]), min(max_y, clip_bounds[3])
+            if min_x >= max_x or min_y >= max_y:
+                raise ValueError("clip_bbox_wgs84 does not overlap the source DEM")
         min_tile_x = math.floor((min_x - origin_x) / tile_size_m)
         max_tile_x = math.ceil((max_x - origin_x) / tile_size_m) - 1
         min_tile_y = math.floor((min_y - origin_y) / tile_size_m)
@@ -166,6 +178,7 @@ def tile_elevation_raster(
         "tile_origin_m": [origin_x, origin_y],
         "requested_resolution_m": resolution_m,
         "resampling": resampling,
+        "clip_bbox_wgs84": list(clip_bbox_wgs84) if clip_bbox_wgs84 else None,
         "nodata": nodata,
         "tile_count": len(tiles),
         "tiles": tiles,
