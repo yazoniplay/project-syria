@@ -15,6 +15,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from shapely.geometry import LineString, MultiPolygon, Polygon, mapping
+from shapely.ops import polygonize, unary_union
+
 OVERPASS_DEFAULT = "https://overpass-api.de/api/interpreter"
 OSM_ATTRIBUTION = "© OpenStreetMap contributors"
 OSM_LICENSE = "Open Database License (ODbL) 1.0"
@@ -36,6 +39,61 @@ def _is_area_way(tags: dict[str, Any], points: list[list[float]]) -> bool:
     return any(key in tags for key in area_keys)
 
 
+def _relation_multipolygon(element: dict[str, Any]) -> dict[str, Any] | None:
+    """Assemble relation member ways into polygon rings, preserving inner holes.
+
+    Overpass `out geom` supplies member-way coordinates. Incomplete or
+    malformed rings are ignored rather than exported as misleading areas.
+    """
+    lines_by_role: dict[str, list[LineString]] = {"outer": [], "inner": []}
+    for member in element.get("members", []):
+        if member.get("type") != "way":
+            continue
+        role = member.get("role") or "outer"
+        if role not in lines_by_role:
+            continue
+        points = [
+            (point["lon"], point["lat"])
+            for point in member.get("geometry", [])
+            if "lon" in point and "lat" in point
+        ]
+        if len(points) >= 2:
+            lines_by_role[role].append(LineString(points))
+
+    def build_rings(lines: list[LineString]) -> list[Polygon]:
+        if not lines:
+            return []
+        merged = unary_union(lines)
+        return list(polygonize(merged))
+
+    outers = build_rings(lines_by_role["outer"])
+    inners = build_rings(lines_by_role["inner"])
+    if not outers:
+        return None
+
+    holes_by_outer: list[list[list[tuple[float, float]]]] = [[] for _ in outers]
+    for inner in inners:
+        point = inner.representative_point()
+        candidates = [
+            (outer.area, index)
+            for index, outer in enumerate(outers)
+            if outer.covers(point)
+        ]
+        if candidates:
+            _, owner = min(candidates)
+            holes_by_outer[owner].append(list(inner.exterior.coords))
+
+    polygons = [
+        Polygon(outer.exterior.coords, holes_by_outer[index])
+        for index, outer in enumerate(outers)
+    ]
+    polygons = [polygon for polygon in polygons if polygon.is_valid and not polygon.is_empty]
+    if not polygons:
+        return None
+    result = polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
+    return mapping(result)
+
+
 def _feature(element: dict[str, Any]) -> dict[str, Any] | None:
     kind = element.get("type")
     tags = element.get("tags") or {}
@@ -49,8 +107,11 @@ def _feature(element: dict[str, Any]) -> dict[str, Any] | None:
         geometry = ({"type": "Polygon", "coordinates": [points]}
                     if _is_area_way(tags, points)
                     else {"type": "LineString", "coordinates": points})
+    elif kind == "relation" and tags.get("type") == "multipolygon":
+        geometry = _relation_multipolygon(element)
+        if geometry is None:
+            return None
     else:
-        # Relations need topology-aware multipolygon/member assembly.
         return None
     return {
         "type": "Feature",
@@ -79,9 +140,11 @@ def fetch_osm_geojson(
 
     node_tags = "amenity|shop|tourism|historic|leisure|natural|public_transport|railway|highway|place"
     way_tags = "building|highway|landuse|leisure|natural|amenity|shop|tourism|historic|waterway|railway|barrier|power|man_made|place"
+    relation_tags = "building|landuse|leisure|natural|amenity|shop|tourism|historic|water|wetland|military|office|public_transport"
     query = ("[out:json][timeout:60];("
              f'node({south},{west},{north},{east})[~"^({node_tags})$"~"."];'
              f'way({south},{west},{north},{east})[~"^({way_tags})$"~"."];'
+             f'relation({south},{west},{north},{east})["type"="multipolygon"][~"^({relation_tags})$"~"."];'
              ");out body geom;")
     request = urllib.request.Request(
         endpoint,
@@ -123,7 +186,8 @@ def fetch_osm_geojson(
         "output_file": output_path.name,
         "element_count": len(elements),
         "feature_count": len(features),
-        "excluded": "Relations are excluded until multipolygon assembly is implemented.",
+        "relation_count": sum(1 for item in elements if item.get("type") == "relation"),
+        "excluded": "Non-multipolygon relations and malformed/incomplete multipolygon rings are excluded.",
     }
     output_path.with_suffix(".metadata.json").write_text(
         json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
