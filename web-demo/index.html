@@ -341,7 +341,7 @@ function buildDamasceneMonument(){
 buildDamasceneMonument();
 async function load(){
   try {
-    const res=await fetch('./data/damascus-1km.geojson',{cache:'force-cache'});
+    const res=await fetch('./data/umayyad-square.geojson',{cache:'force-cache'});
     if(!res.ok)throw Error('Map file returned HTTP '+res.status);
     const data=await res.json();
     if(!Array.isArray(data.features))throw Error('Packaged map file is invalid');
