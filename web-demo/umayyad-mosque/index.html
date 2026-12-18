@@ -13,7 +13,7 @@
 <body><div id="view"></div>
 <div id="top"><div class="panel"><div class="brand">PROJECT SYRIA / LANDMARK 001</div><div class="sub">GREAT UMAYYAD MOSQUE · DAMASCUS</div></div><div class="panel status" id="status">Loading real site geometry…</div></div>
 <div id="hint">Loading mapped mosque footprint and Old City context…</div><div id="controls"><div id="stick"></div></div><div id="look"></div>
-<div id="legend"><b>Architectural blockout · v0.4</b><br>Measured site footprint, three mapped minaret anchors, two-tier arcades and separate Treasury, ablution and Clock pavilions. Pavilion positions and unmeasured elevations remain plan-based estimates.</div>
+<div id="legend"><b>Architectural blockout · v0.4</b><br>The Treasury is placed from its Qubbat al-Khazna OSM node. Clock and ablution pavilions are plan-position blockouts; minaret and dome elevations remain schematic except where sourced.</div>
 <div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · local projected metres · ODbL</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
@@ -193,7 +193,10 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
 
   // No reliable OSM treasury footprint was found; this is a provisional
   // plan-position blockout rather than a claimed mapped coordinate.
-  addTreasuryAt(-29,courtZ-1.5,interior);
+  if(treasury){
+    const p=pointList(treasury.geometry)[0];
+    if(p){const dx=p[0]-centerX,dz=-p[1]-centerZ;addTreasuryAt(ca*dx-sa*dz,sa*dx+ca*dz,interior);}
+  }
   addClockPavilion(interior,37,courtZ+1.5); // Eastern courtyard position is a plan-based estimate.
   addFountainAt(0,courtZ,interior);
 
@@ -219,9 +222,9 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
   for(const z of [hz-hd/3,hz,hz+hd/3])gableRoofX(hw,hd/3+1.2,3.4,0,roofBase,z,mat.roof);
   gableRoofZ(hd+1,20,4.2,0,roofBase+3.1,hz,mat.roof);
   const drum=new THREE.Mesh(new THREE.CylinderGeometry(9.1,9.5,5.2,16),mat.wall);
-  drum.position.set(0,20.2,hz);drum.castShadow=true;active.add(drum);
+  drum.position.set(0,23.05,hz);drum.castShadow=true;active.add(drum);
   const dome=new THREE.Mesh(new THREE.SphereGeometry(9.4,24,16,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0x88816f,roughness:.66}));
-  dome.position.set(0,22.8,hz);dome.castShadow=true;active.add(dome);
+  dome.position.set(0,25.65,hz);dome.castShadow=true;active.add(dome);
 
   const portalShape=new THREE.Shape();portalShape.moveTo(-9,0);portalShape.lineTo(9,0);portalShape.lineTo(0,6.2);portalShape.closePath();
   const portalMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(portalShape,{depth:1.9,bevelEnabled:false}),mat.stone);
@@ -252,9 +255,9 @@ function addBuilding(f){const p=f.properties||{};if(!p.building&&!p['building:pa
 function addLand(f){const p=f.properties||{};if(!(p.leisure||p.landuse||p.natural==='water'))return;for(const poly of polys(f.geometry)){const g=new THREE.ShapeGeometry(shapeFrom(poly[0]));g.rotateX(-Math.PI/2);const color=p.leisure==='park'||p.leisure==='garden'||p.landuse==='grass'?0x78836a:p.natural==='water'?0x6f9297:0xb2a58d;const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}));m.position.y=.025;scene.add(m);}}
 async function load(){try{const r=await fetch('./data/site.geojson',{cache:'force-cache'});if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json(),fs=data.features||[],mosque=fs.find(f=>f.id==='a630511954'),inner=fs.find(f=>f.id==='site:mosque-wall-inner');if(!mosque||!inner)throw Error('Mosque footprint or wall offset missing');
  for(const f of fs){const p=f.properties||{};if(f.id==='a630511954'||f.id==='w315255977'||f.id==='site:mosque-wall-inner')continue;if(p.highway)for(const l of lineList(f.geometry))roadRibbon(l,roadWidth(p.highway));else if(p.building||p['building:part'])addBuilding(f);else addLand(f);}
- const byId=new Map(fs.map(f=>[String(f.id),f]));const minarets=[{feature:byId.get('n12420762431'),kind:'bride'},{feature:byId.get('n12420762432'),kind:'qaitbay'},{feature:byId.get('n12420762433'),kind:'jesus'}].filter(v=>v.feature);const gates=[{feature:byId.get('n3213611699'),side:'north'},{feature:byId.get('n3213611700'),side:'east'},{feature:byId.get('n3213620936'),side:'south'},{feature:byId.get('n3213620937'),side:'west'}].filter(v=>v.feature);addMosque(mosque,inner,minarets,null,gates,byId.get('n12420762434'));
+ const byId=new Map(fs.map(f=>[String(f.id),f]));const minarets=[{feature:byId.get('n12420762431'),kind:'bride'},{feature:byId.get('n12420762432'),kind:'qaitbay'},{feature:byId.get('n12420762433'),kind:'jesus'}].filter(v=>v.feature);const gates=[{feature:byId.get('n3213611699'),side:'north'},{feature:byId.get('n3213611700'),side:'east'},{feature:byId.get('n3213620936'),side:'south'},{feature:byId.get('n3213620937'),side:'west'}].filter(v=>v.feature);addMosque(mosque,inner,minarets,byId.get('n12420762435'),gates,byId.get('n12420762434'));
  for(const [geos,material] of [[buildingGeos,mat.building],[roofGeos,mat.buildingRoof],[roadGeos,mat.road]])if(geos.length){const merged=mergeGeometries(geos,false);if(merged){merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,material);mesh.castShadow=material===mat.building;mesh.receiveShadow=true;scene.add(mesh);}}
- const meta=data.properties||{};status.textContent=fs.filter(f=>{const p=f.properties||{};return(p.building||p['building:part'])&&f.id!=='a630511954'&&f.id!=='w315255977'}).length.toLocaleString()+' mapped buildings · '+fs.filter(f=>(f.properties||{}).highway).length+' roads/paths · '+minarets.length+' minarets · estimated treasury pavilion · '+gates.length+' mapped gates · 1:1 site coordinates';hint.textContent='Real site data loaded · drag to look · joystick to move';setTimeout(()=>hint.style.opacity='0',4500);
+ const meta=data.properties||{};status.textContent=fs.filter(f=>{const p=f.properties||{};return(p.building||p['building:part'])&&f.id!=='a630511954'&&f.id!=='w315255977'}).length.toLocaleString()+' mapped buildings · '+fs.filter(f=>(f.properties||{}).highway).length+' roads/paths · '+minarets.length+' minarets · mapped Treasury anchor · plan-estimated Clock and ablution pavilions · '+gates.length+' mapped gates';hint.textContent='Real site data loaded · drag to look · joystick to move';setTimeout(()=>hint.style.opacity='0',4500);
  }catch(e){status.textContent='Site data failed to load';hint.textContent='Could not load site dataset: '+e.message;console.error(e);}}
 await load();
 camera.rotation.order='YXZ';camera.lookAt(0,0,0);let yaw=camera.rotation.y,pitch=camera.rotation.x,drag=null,joy={x:0,y:0};function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.35,Math.min(.15,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ');}
