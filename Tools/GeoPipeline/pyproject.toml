@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-syria-geo"
+version = "0.1.0"
+description = "Offline geospatial tiling tools for Project Syria"
+requires-python = ">=3.11"
+dependencies = [
+  "pyproj>=3.6,<4",
+  "shapely>=2.0,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9"]
+
+[project.scripts]
+syria-geo = "syria_geo.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
