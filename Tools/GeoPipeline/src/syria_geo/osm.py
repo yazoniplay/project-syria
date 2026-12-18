@@ -20,6 +20,22 @@ OSM_ATTRIBUTION = "© OpenStreetMap contributors"
 OSM_LICENSE = "Open Database License (ODbL) 1.0"
 
 
+def _is_area_way(tags: dict[str, Any], points: list[list[float]]) -> bool:
+    """Apply conservative OSM area rules to closed ways."""
+    if len(points) < 4 or points[0] != points[-1]:
+        return False
+    if tags.get("area") == "no" or tags.get("natural") == "coastline":
+        return False
+    if tags.get("area") == "yes":
+        return True
+    area_keys = (
+        "building", "building:part", "landuse", "leisure", "amenity",
+        "shop", "tourism", "historic", "place", "water", "wetland",
+        "military", "office", "craft", "public_transport",
+    )
+    return any(key in tags for key in area_keys)
+
+
 def _feature(element: dict[str, Any]) -> dict[str, Any] | None:
     kind = element.get("type")
     tags = element.get("tags") or {}
@@ -30,9 +46,8 @@ def _feature(element: dict[str, Any]) -> dict[str, Any] | None:
                   if "lon" in p and "lat" in p]
         if len(points) < 2:
             return None
-        area_tags = ("building", "landuse", "leisure", "natural", "amenity")
-        is_area = len(points) >= 4 and points[0] == points[-1] and any(k in tags for k in area_tags)
-        geometry = ({"type": "Polygon", "coordinates": [points]} if is_area
+        geometry = ({"type": "Polygon", "coordinates": [points]}
+                    if _is_area_way(tags, points)
                     else {"type": "LineString", "coordinates": points})
     else:
         # Relations need topology-aware multipolygon/member assembly.
@@ -59,10 +74,14 @@ def fetch_osm_geojson(
         raise ValueError("bbox must be valid non-wrapping south,west,north,east bounds")
     if north - south > 0.15 or east - west > 0.15:
         raise ValueError("test-area bbox is limited to 0.15 degrees per side")
+    if timeout_seconds <= 0 or retries < 0:
+        raise ValueError("timeout_seconds must be positive and retries cannot be negative")
 
+    node_tags = "amenity|shop|tourism|historic|leisure|natural|public_transport|railway|highway|place"
+    way_tags = "building|highway|landuse|leisure|natural|amenity|shop|tourism|historic|waterway|railway|barrier|power|man_made|place"
     query = ("[out:json][timeout:60];("
-             f'node({south},{west},{north},{east})[~"^(amenity|shop|tourism|historic|leisure|natural|public_transport|railway)$"~"."];'
-             f"way({south},{west},{north},{east});"
+             f'node({south},{west},{north},{east})[~"^({node_tags})$"~"."];'
+             f'way({south},{west},{north},{east})[~"^({way_tags})$"~"."];'
              ");out body geom;")
     request = urllib.request.Request(
         endpoint,
