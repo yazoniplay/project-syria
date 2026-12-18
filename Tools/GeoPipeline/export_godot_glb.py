@@ -227,7 +227,7 @@ def export_glb(
                     pass
                 for poly in _polygons(geometry):
                     point = poly.representative_point()
-                    base = terrain_height(point.x + (origin_x if osm_local else 0.0), point.y + (origin_y if osm_local else 0.0))
+                    base = terrain_height(point.x + origin_x, point.y + origin_y)
                     mesh = _mesh_from_polygons([poly], base_z=(base + min_height + building_base_offset) * vertical_scale, height=(height - min_height) * vertical_scale)
                     if mesh is not None:
                         building_meshes.append(mesh)
