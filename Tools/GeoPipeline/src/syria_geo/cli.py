@@ -57,6 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     dem.add_argument("--origin-x", type=float, default=0.0)
     dem.add_argument("--origin-y", type=float, default=0.0)
     dem.add_argument("--resampling", choices=["nearest", "bilinear", "cubic"], default="bilinear")
+    dem.add_argument("--clip-bbox", help="optional WGS84 south,west,north,east processing extent")
 
     geofabrik = subparsers.add_parser(
         "fetch-geofabrik", help="download the public Syria OpenStreetMap PBF extract"
@@ -129,6 +130,7 @@ def main() -> None:
             tile_size_m=args.tile_size_m, resolution_m=args.resolution_m,
             origin_x=args.origin_x, origin_y=args.origin_y,
             resampling=args.resampling,
+            clip_bbox_wgs84=(tuple(float(value.strip()) for value in args.clip_bbox.split(",")) if args.clip_bbox else None),
         )
         print(f"Created {manifest['tile_count']} elevation tiles in {args.output}")
     elif args.command == "fetch-geofabrik":
