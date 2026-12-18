@@ -18,12 +18,22 @@ Potential uses:
 
 OSM data is available under the Open Database License (ODbL). Attribution is required, and distribution of a Derivative Database can trigger share-alike obligations. Review the OSM Foundation's current copyright and license guidance before shipping or distributing derived data. Keep OSM-derived data clearly separated and documented.
 
+### Natural Earth country boundary
+
+Use the Natural Earth 1:10m Admin 0 countries layer as an initial, low-detail country-outline reference and for projection screening only. Natural Earth places its data in the public domain. It is not a cadastral or survey-grade boundary and must not be treated as the final authoritative definition of Syria's border. Record the exact release and boundary interpretation used in each test.
+
+Source: https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/
+
 ### Copernicus elevation data
 
 Potential use:
 - Regional terrain elevation and relief.
 
-Evaluate the appropriate Copernicus DEM product, resolution, coverage, vertical datum and license before choosing it. Elevation data is not building-level detail and will not reproduce urban surfaces by itself.
+The Copernicus Data Space documentation describes GLO-90 as globally available with a free license. It also specifies the attribution notice required when communicating or distributing the data. GLO-30 access through the Copernicus Data Space DEM service is restricted to authorized user categories, so do not build the project plan around unrestricted GLO-30 access.
+
+For the first public-data experiment, evaluate GLO-90 coverage, resolution, vertical datum and actual tile quality around Damascus. Keep the required attribution with the processed terrain. Elevation data is not building-level detail and will not reproduce urban surfaces by itself.
+
+Source and licensing: https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
 
 ### Additional sources
 
