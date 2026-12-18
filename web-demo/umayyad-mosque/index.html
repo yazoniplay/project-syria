@@ -88,7 +88,7 @@ function addMosque(feature,inner,minarets,treasury,gates){const poly=polys(featu
  active=scene;
  // Three distinct minarets use their mapped OSM anchor points; unmeasured heights remain estimates.
  for(const item of minarets)addMinaret(item.feature,item.kind);
- if(treasury)addTreasury(treasury);
+ if(treasury){const p=pointList(treasury.geometry)[0];if(p)addTreasuryAt(p[0],-p[1]);}
  for(const gate of gates)addGate(gate.feature,gate.side);
 }
 function addBuilding(f){const p=f.properties||{};if(!p.building&&!p['building:part'])return;if(f.id==='a630511954'||f.id==='w315255977')return;for(const poly of polys(f.geometry)){const g=extrude(poly,1);if(!g)continue;const raw=parseFloat(String(p.height||'').replace(/m/gi,'')),lv=parseFloat(p['building:levels']||''),h=Number.isFinite(raw)&&raw>0?Math.min(raw,45):Number.isFinite(lv)&&lv>0?Math.min(lv*3.1,45):5.5;g.scale(1,h,1);buildingGeos.push(g);const roof=new THREE.ShapeGeometry(shapeFrom(poly[0]));roof.rotateX(-Math.PI/2);roof.translate(0,h,0);roofGeos.push(roof);}}
