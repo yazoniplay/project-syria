@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Redeploy the rebuilt Umayyad Square landmark and closer spawn.
+      # Redeploy the corrected Umayyad Square landmark and closer spawn (fresh Pages artifact).
       - name: Validate browser JavaScript syntax
         run: |
           python - <<'PY'
