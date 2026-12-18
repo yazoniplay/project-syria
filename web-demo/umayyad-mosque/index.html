@@ -24,7 +24,21 @@ const scene=new THREE.Scene();scene.background=new THREE.Color(0xb9c2bd);scene.f
 const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,1800);camera.position.set(0,230,260);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;host.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xe9f0ef,0x776b59,1.45));const sun=new THREE.DirectionalLight(0xffe6c6,2.1);sun.position.set(-180,260,120);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.camera.left=-260;sun.shadow.camera.right=260;sun.shadow.camera.top=260;sun.shadow.camera.bottom=-260;sun.shadow.camera.far=800;sun.shadow.bias=-.00015;scene.add(sun);
-const mat={ground:new THREE.MeshStandardMaterial({color:0xb6ad98,roughness:1}),road:new THREE.MeshStandardMaterial({color:0x55585a,roughness:.96}),stone:new THREE.MeshStandardMaterial({color:0xb6a78e,roughness:.95}),wall:new THREE.MeshStandardMaterial({color:0xb9aa91,roughness:.96}),roof:new THREE.MeshStandardMaterial({color:0x8e8879,roughness:1}),court:new THREE.MeshStandardMaterial({color:0xc9bda5,roughness:.88}),hall:new THREE.MeshStandardMaterial({color:0xb9a98e,roughness:.95}),column:new THREE.MeshStandardMaterial({color:0xd5c8ae,roughness:.8}),building:new THREE.MeshStandardMaterial({color:0xc2b39a,roughness:.97}),buildingRoof:new THREE.MeshStandardMaterial({color:0x898273,roughness:1})};
+const mat={ground:new THREE.MeshStandardMaterial({color:0xb6ad98,roughness:1}),road:new THREE.MeshStandardMaterial({color:0x55585a,roughness:.96}),stone:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}),wall:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96}),roof:new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),court:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.82}),hall:new THREE.MeshStandardMaterial({color:0xb9a98e,roughness:.95}),column:new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}),building:new THREE.MeshStandardMaterial({color:0xc2b39a,roughness:.97}),buildingRoof:new THREE.MeshStandardMaterial({color:0x898273,roughness:1})};
+function makeStoneTexture(base,seed){
+  const c=document.createElement('canvas');c.width=512;c.height=512;const ctx=c.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,512,512);
+  let n=seed>>>0;for(let i=0;i<22000;i++){n=(n*1664525+1013904223)>>>0;const x=n&511;n=(n*1664525+1013904223)>>>0;const y=n&511;n=(n*1664525+1013904223)>>>0;const a=.018+((n>>>8)&31)/900;ctx.fillStyle=(n&1)?('rgba(255,249,232,'+a+')'):('rgba(61,50,39,'+a+')');ctx.fillRect(x,y,1+(n&1),1+(n&2));}
+  for(let y=64;y<512;y+=64){ctx.fillStyle='rgba(75,60,44,.035)';ctx.fillRect(0,y,512,1);}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return t;
+}
+function makeMarbleTexture(){
+  const c=document.createElement('canvas');c.width=512;c.height=512;const ctx=c.getContext('2d');ctx.fillStyle='#ded7c9';ctx.fillRect(0,0,512,512);
+  let seed=8127;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<34;i++){const x=rand()*512,y=rand()*512;ctx.beginPath();ctx.moveTo(x,y);ctx.bezierCurveTo(x+(rand()-.5)*100,y+45,x+(rand()-.5)*100,y+120,x+(rand()-.5)*130,y+190);ctx.strokeStyle='rgba(119,111,98,.055)';ctx.lineWidth=.5+rand()*1.1;ctx.stroke();}
+  for(let i=0;i<18000;i++){const x=rand()*512,y=rand()*512;ctx.fillStyle=rand()>.5?'rgba(255,255,255,.025)':'rgba(80,72,63,.018)';ctx.fillRect(x,y,1,1);}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,2);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
+}
+mat.stone.map=makeStoneTexture('#bdb098',19);mat.wall.map=makeStoneTexture('#b9aa92',47);mat.column.map=makeStoneTexture('#d3c4a8',91);mat.roof.map=makeStoneTexture('#817a6d',123);mat.court.map=makeMarbleTexture();
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(720,620),mat.ground);ground.rotation.x=-Math.PI/2;ground.position.y=-.35;ground.receiveShadow=true;scene.add(ground);
 let active=scene;const buildingGeos=[],roofGeos=[],roadGeos=[];
 function shapeFrom(r){if(!r||r.length<4)return null;const s=new THREE.Shape();r.forEach((p,i)=>i?s.lineTo(p[0],p[1]):s.moveTo(p[0],p[1]));s.closePath();return s;}
@@ -36,25 +50,32 @@ function box(w,h,d,x,y,z,material,cast=true,group=active){const m=new THREE.Mesh
 function column(x,z,h=7.2,r=.48,baseY=0){const c=new THREE.Mesh(new THREE.CylinderGeometry(r*.88,r,h,12),mat.column);c.position.set(x,baseY+h/2,z);c.castShadow=true;active.add(c);box(r*2.7,.34,r*2.7,x,baseY+.17,z,mat.stone);box(r*2.5,.4,r*2.5,x,baseY+h-.18,z,mat.stone);}
 function arch(x1,z1,x2,z2,y,rise=2.1,thick=.3){
   const span=Math.hypot(x2-x1,z2-z1);if(span<1)return;
-  const outer=span/2,inner=Math.max(.45,outer-thick*1.7),profile=new THREE.Shape();
-  profile.moveTo(-outer,0);profile.quadraticCurveTo(0,rise*2,outer,0);
-  profile.lineTo(inner,0);profile.quadraticCurveTo(0,Math.max(.25,rise-thick)*2,-inner,0);profile.closePath();
-  const geometry=new THREE.ExtrudeGeometry(profile,{depth:Math.max(.28,thick*1.5),bevelEnabled:false,curveSegments:16});
-  geometry.translate(0,y,-Math.max(.28,thick*1.5)/2);
-  const m=new THREE.Mesh(geometry,mat.stone);m.position.set((x1+x2)/2,0,(z1+z2)/2);
-  m.rotation.y=Math.atan2(-(z2-z1),x2-x1);m.castShadow=true;m.receiveShadow=true;active.add(m);
+  const outer=span/2,inner=Math.max(.45,outer-thick*1.7),spring=rise*.55,top=rise*1.75,profile=new THREE.Shape();
+  profile.moveTo(-outer,0);profile.lineTo(-outer,spring);profile.quadraticCurveTo(-outer,top,0,top);profile.quadraticCurveTo(outer,top,outer,spring);profile.lineTo(outer,0);
+  profile.lineTo(inner,0);profile.lineTo(inner,spring);profile.quadraticCurveTo(inner,top-thick*1.7,0,top-thick*1.7);profile.quadraticCurveTo(-inner,top-thick*1.7,-inner,spring);profile.lineTo(-inner,0);profile.closePath();
+  const depth=Math.max(.28,thick*1.6),geometry=new THREE.ExtrudeGeometry(profile,{depth,bevelEnabled:false,curveSegments:18});geometry.translate(0,y,-depth/2);
+  const m=new THREE.Mesh(geometry,mat.stone);m.position.set((x1+x2)/2,0,(z1+z2)/2);m.rotation.y=Math.atan2(-(z2-z1),x2-x1);m.castShadow=true;m.receiveShadow=true;active.add(m);
 }
-function arcadeX(a,b,z,step=8,h=7.2){
+function pier(x,z,h=7){
+  box(1.45,h,1.55,x,h/2,z,mat.wall);box(2.05,.42,2.1,x,.21,z,mat.stone);box(1.95,.42,2.0,x,h-.2,z,mat.stone);
+}
+function upperArcadeX(xs,z,baseY){
+  const supports=[];for(let i=0;i<xs.length-1;i++){supports.push(xs[i],(xs[i]+xs[i+1])/2);}supports.push(xs[xs.length-1]);supports.forEach(x=>column(x,z,2.8,.29,baseY));
+  for(let i=0;i<supports.length-1;i++)arch(supports[i],z,supports[i+1],z,baseY+2.8,1.3,.24);
+}
+function upperArcadeZ(x,zs,baseY){
+  const supports=[];for(let i=0;i<zs.length-1;i++){supports.push(zs[i],(zs[i]+zs[i+1])/2);}supports.push(zs[zs.length-1]);supports.forEach(z=>column(x,z,2.8,.29,baseY));
+  for(let i=0;i<supports.length-1;i++)arch(x,supports[i],x,supports[i+1],baseY+2.8,1.3,.24);
+}
+function arcadeX(a,b,z,step=7.2,h=7){
   const n=Math.max(2,Math.round((b-a)/step)),xs=Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
-  xs.forEach(x=>column(x,z,h,.5));for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,h,2.25,.42);
-  const upperBase=h+2.7;xs.forEach(x=>column(x,z,3.25,.28,upperBase));
-  for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,upperBase+3.25,1.35,.24);
+  xs.forEach(x=>pier(x,z,h));for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,h,1.85,.48);
+  upperArcadeX(xs,z,h+2.5);
 }
-function arcadeZ(x,a,b,step=8,h=7.2){
+function arcadeZ(x,a,b,step=7.2,h=7){
   const n=Math.max(2,Math.round((b-a)/step)),zs=Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
-  zs.forEach(z=>column(x,z,h,.5));for(let i=1;i<zs.length;i++)arch(x,zs[i-1],x,zs[i],h,2.25,.42);
-  const upperBase=h+2.7;zs.forEach(z=>column(x,z,3.25,.28,upperBase));
-  for(let i=1;i<zs.length;i++)arch(x,zs[i-1],x,zs[i],upperBase+3.25,1.35,.24);
+  zs.forEach(z=>column(x,z,h,.5));for(let i=1;i<zs.length;i++)arch(x,zs[i-1],x,zs[i],h,1.85,.48);
+  upperArcadeZ(x,zs,h+2.5);
 }
 function roadRibbon(coords,width){if(coords.length<2)return;const pos=[],idx=[];for(let i=0;i<coords.length;i++){const a=coords[Math.max(0,i-1)],b=coords[Math.min(coords.length-1,i+1)],dx=b[0]-a[0],dz=-(b[1]-a[1]),l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2,x=coords[i][0],z=-coords[i][1];pos.push(x+nx,.035,z+nz,x-nx,.035,z-nz);if(i<coords.length-1){const k=i*2;idx.push(k,k+2,k+1,k+1,k+2,k+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();roadGeos.push(g);}
 function roadWidth(k){return({motorway:15,trunk:13,primary:10,secondary:8,tertiary:6,residential:5,unclassified:4.5,service:3.4,living_street:4,footway:1.8,pedestrian:2.8,path:1.5,steps:1.6})[k]||3.2;}
