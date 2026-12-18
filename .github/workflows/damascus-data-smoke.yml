@@ -9,6 +9,7 @@ on:
       - "Tools/GeoPipeline/src/syria_geo/osm.py"
       - "Tools/GeoPipeline/src/syria_geo/geofabrik.py"
       - "Tools/GeoPipeline/src/syria_geo/cli.py"
+      - "Tools/GeoPipeline/src/syria_geo/dem.py"
 
 jobs:
   acquire-dem:
