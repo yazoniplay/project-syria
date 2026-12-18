@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820"><title>Project Syria — Damascus field test</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#eef4f7;font-family:Inter,system-ui,Arial,sans-serif}#view{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
+#top{position:fixed;top:env(safe-area-inset-top,12px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+.panel{background:#101820d9;border:1px solid #ffffff20;border-radius:14px;padding:10px 12px;backdrop-filter:blur(12px);box-shadow:0 6px 24px #0005}.brand{font-weight:750;letter-spacing:.02em}.sub{font-size:11px;color:#aab8c2;margin-top:3px}.status{font-size:12px;color:#b9dbe5;max-width:48vw;text-align:right}
+#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:#fff9;pointer-events:none}
+#cross{position:fixed;left:50%;top:50%;width:5px;height:5px;border:1px solid #fff9;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#controls{position:fixed;left:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:#ffffff12;border:1px solid #ffffff35;touch-action:none}
+#stick{position:absolute;width:52px;height:52px;left:39px;top:39px;border-radius:50%;background:#dcebf1aa;border:1px solid #fff8;box-shadow:0 4px 18px #0005}
+#look{position:fixed;right:0;bottom:0;width:52vw;height:58vh;touch-action:none}
+#footer{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:#d4dfe5a8;background:#101820b8;padding:6px 9px;border-radius:8px;pointer-events:none}
+#retry{pointer-events:auto;background:#d9edf4;color:#14212a;border:0;border-radius:9px;padding:7px 10px;font-weight:700;margin-top:8px}
+@media(min-width:800px){#controls,#look{display:none}#footer:after{content:" · WASD move · drag to look"}}
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="top"><div class="panel"><div class="brand">PROJECT SYRIA</div><div class="sub">DAMASCUS · 1 KM FIELD TEST</div></div><div class="panel status" id="status">Connecting to OpenStreetMap…</div></div>
+<div id="cross"></div><div id="hint">Loading real road and building geometry…</div>
+<div id="controls"><div id="stick"></div></div><div id="look"></div>
+<div id="footer">OSM geometry · simplified terrain · prototype build</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9db7c2);scene.fog=new THREE.Fog(0x9db7c2,180,850);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,1500);camera.position.set(0,2.1,0);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe6f4ff,0x776b5a,2.0));const sun=new THREE.DirectionalLight(0xffedcf,2.1);sun.position.set(-180,300,120);scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshStandardMaterial({color:0x9b9b80,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.12;scene.add(ground);
+const grid=new THREE.GridHelper(1000,20,0x727d6b,0x87917b);grid.position.y=-.1;scene.add(grid);
+const origin={lat:33.522522,lon:36.292057};const bounds={south:33.51789995,west:36.28681884,north:33.52714481,east:36.29729454};
+const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
+const roadMat=new THREE.MeshStandardMaterial({color:0x44484a,roughness:1});
+const buildingMats=[0xc9bca5,0xb7aa96,0xd4c9b5,0xaaa18f,0xd8d0bf].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:1}));
+const widthByType={motorway:12,trunk:10,primary:9,secondary:7,tertiary:6,residential:5,unclassified:4.5,service:3.5,footway:1.6,path:1.4};
+let roadCount=0,buildingCount=0;
+function addRoad(points,width){if(points.length<2)return;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;let nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,.035,points[i].z+nz,points[i].x-nx,.035,points[i].z-nz);if(i<points.length-1){let n=i*2;idx.push(n,n+1,n+2,n+1,n+3,n+2)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();scene.add(new THREE.Mesh(g,roadMat));roadCount++}
+function addBuilding(el){if(!el.geometry||el.geometry.length<4)return;const pts=el.geometry.map(p=>toLocal(p.lat,p.lon));const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});let radius=Math.max(...pts.map(p=>Math.hypot(p.x-center.x,p.z-center.z)));if(radius<1||radius>100)return;const shape=new THREE.Shape();pts.forEach((p,i)=>{const x=p.x-center.x,y=-(p.z-center.z);i?shape.lineTo(x,y):shape.moveTo(x,y)});shape.closePath();const rawH=parseFloat((el.tags?.height||'').replace('m',''));const levels=parseFloat(el.tags?.['building:levels']||'');const h=Math.min(60,Math.max(3,Number.isFinite(rawH)&&rawH>0?rawH:levels>0?levels*3:8));const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});geo.rotateX(-Math.PI/2);geo.translate(center.x,0,center.z);geo.computeVertexNormals();scene.add(new THREE.Mesh(geo,buildingMats[buildingCount%buildingMats.length]));buildingCount++}
+async function load(){try{const q='[out:json][timeout:35];(way["building"]('+bounds.south+','+bounds.west+','+bounds.north+','+bounds.east+');way["highway"]('+bounds.south+','+bounds.west+','+bounds.north+','+bounds.east+'););out geom;';const endpoints=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];let data;for(const url of endpoints){try{const res=await fetch(url,{method:'POST',body:q,headers:{'Content-Type':'text/plain'}});if(!res.ok)throw Error('HTTP '+res.status);data=await res.json();break}catch(e){console.warn(url,e)}}if(!data)throw Error('Map data service unavailable');for(const el of data.elements){if(el.tags?.building){addBuilding(el)}else if(el.tags?.highway&&el.geometry){const pts=el.geometry.map(p=>toLocal(p.lat,p.lon));addRoad(pts,widthByType[el.tags.highway]||4)}}status.textContent=buildingCount.toLocaleString()+' buildings · '+roadCount.toLocaleString()+' roads';hint.textContent='Tap and drag to explore';setTimeout(()=>hint.style.opacity='0',4000);if(!buildingCount&&!roadCount)throw Error('No map geometry returned')}catch(e){status.innerHTML='Map data could not load<br><button id="retry">Try again</button>';document.querySelector('#retry').onclick=()=>location.reload();hint.textContent='Check your connection and retry';console.error(e)}}
+await load();
+const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
+let yaw=0,pitch=0,drag=null,joy={x:0,y:0};function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>drag=null);
+const lookArea=document.querySelector('#look');lookArea.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};lookArea.setPointerCapture(e.pointerId)});lookArea.addEventListener('pointermove',e=>{if(drag){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});lookArea.addEventListener('pointerup',()=>drag=null);lookArea.addEventListener('pointercancel',()=>drag=null);
+const pad=document.querySelector('#controls'),stick=document.querySelector('#stick');let padRect;pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padRect=pad.getBoundingClientRect();moveStick(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))moveStick(e)});function moveStick(e){const cx=padRect.left+padRect.width/2,cy=padRect.top+padRect.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=42,k=Math.min(1,max/(len||1));joy={x:dx*k/max,y:dy*k/max};stick.style.transform='translate('+dx*k+'px,'+dy*k+'px)'}function resetPad(){joy={x:0,y:0};stick.style.transform='translate(0,0)'}pad.addEventListener('pointerup',resetPad);pad.addEventListener('pointercancel',resetPad);
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y;const s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;const dir=new THREE.Vector3(s,0,-f);if(dir.lengthSq()>1)dir.normalize();dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,dt*34);camera.position.x=THREE.MathUtils.clamp(camera.position.x,-495,495);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-495,495);camera.position.y=2.1;renderer.render(scene,camera)}tick();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5))});
+</script></body></html>
