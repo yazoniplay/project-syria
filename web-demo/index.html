@@ -206,7 +206,7 @@ function addStreetLamp(x,z,yaw=0){
 const tankBody=new THREE.InstancedMesh(new THREE.CylinderGeometry(.62,.68,1.25,8),new THREE.MeshStandardMaterial({color:0x687d83,roughness:.72}),5000);
 const tankTop=new THREE.InstancedMesh(new THREE.CylinderGeometry(.64,.64,.12,8),new THREE.MeshStandardMaterial({color:0x465b62,roughness:.7}),5000);
 tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);tankBody.castShadow=true;tankTop.castShadow=true;
-const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;const treePlacements=[],shrubPlacements=[];
+const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;const treePlacements=[],shrubPlacements=[],gardenFlowerPlacements=[];
 const widthByType={motorway:17,motorway_link:12,trunk:14,trunk_link:10,primary:11,primary_link:8,secondary:9,secondary_link:7,tertiary:7,tertiary_link:6,residential:5.4,living_street:4.6,unclassified:4.6,service:3.5,footway:2.1,pedestrian:3.0,steps:1.8,cycleway:2.3,path:1.6};
 let roadCount=0,buildingCount=0;
 const seenBuildingFootprints=new Set(),landmarkBuildingBounds=[],acceptedBuildingBounds=[];
@@ -233,7 +233,7 @@ function ribbonGeometry(points,width,y){
 const markingMat=new THREE.MeshStandardMaterial({color:0xf1e8cf,roughness:.9});
 const curbMat=new THREE.MeshStandardMaterial({color:0x8c877d,roughness:1});
 const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[],tunnelRoadFeatures=[];
-let roundaboutFountainCenter=null;
+let roundaboutFountainCenter=null,roundaboutFountainRadius=19.35;
 function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
 function pointAlong(points,distance){
   let remaining=distance;
@@ -508,6 +508,19 @@ function addLandmarkBuildings(){
     addUplight(g,-16,1,11);addUplight(g,0,1,13);addUplight(g,16,1,11);
   }
 }
+function plantGardenFlowers(pts,area){
+  const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x));
+  const minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z));
+  const wanted=THREE.MathUtils.clamp(Math.round(area/7.5),6,20);
+  let seed=(Math.abs(Math.floor(minX*37+minZ*17))+1)>>>0,placed=0;
+  for(let tries=0;tries<wanted*18&&placed<wanted;tries++){
+    seed=(seed*1664525+1013904223)>>>0;const x=minX+(seed/4294967296)*(maxX-minX);
+    seed=(seed*1664525+1013904223)>>>0;const z=minZ+(seed/4294967296)*(maxZ-minZ);
+    if(!pointInPoly(x,z,pts))continue;
+    gardenFlowerPlacements.push({x,z,scale:.72+((seed>>>8)&255)/900,color:(seed>>>16)%4});
+    placed++;
+  }
+}
 function addLandPolygon(feature,kind){
   const g=feature.geometry;
   const polygons=g?.type==='Polygon'?[g.coordinates]:g?.type==='MultiPolygon'?g.coordinates:[];
@@ -515,32 +528,29 @@ function addLandPolygon(feature,kind){
     const ring=poly?.[0];if(!ring||ring.length<4)continue;
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
-    if(kind==='water'&&!roundaboutFountainCenter&&Math.hypot(center.x,center.z)<5)roundaboutFountainCenter=center;
+    const area=Math.abs(pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z;},0))/2;
+    if(kind==='water'&&!roundaboutFountainCenter&&Math.hypot(center.x,center.z)<5){
+      roundaboutFountainCenter=center;
+      roundaboutFountainRadius=THREE.MathUtils.clamp(pts.reduce((sum,p)=>sum+Math.hypot(p.x-center.x,p.z-center.z),0)/pts.length,18,21);
+    }
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
     const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),landMaterials[kind]||landMaterials.residential);
-    mesh.rotation.x=-Math.PI/2;mesh.position.y=kind==='water'?.012:-.018;scene.add(mesh);greenCount++;
-    if(kind==='park'||kind==='garden'){
-      const area=Math.abs(pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z;},0))/2;
-      const wanted=THREE.MathUtils.clamp(Math.round(area/(kind==='park'?92:70)),kind==='park'?7:4,kind==='park'?54:30);
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=kind==='water'?.012:-.018;mesh.receiveShadow=true;scene.add(mesh);greenCount++;
+    if(kind==='park'){
+      const wanted=THREE.MathUtils.clamp(Math.round(area/92),7,54);
       plantParkTrees(pts,wanted);
+    }else if(kind==='garden'){
+      // Small mapped garden polygons around the roundabout are flower beds, not miniature parks.
+      if(area>900)plantParkTrees(pts,THREE.MathUtils.clamp(Math.round(area/240),3,18));
+      else if(area>20){
+        plantGardenFlowers(pts,area);
+        const border=ribbonGeometry([...pts],.2,.035);if(border)curbBatches.push(border);
+      }
     }
   }
 }
 function addSquareIsland(feature){
   const polygons=feature.geometry?.type==='Polygon'?[feature.geometry.coordinates]:feature.geometry?.type==='MultiPolygon'?feature.geometry.coordinates:[];
-  const flowerColors=[0xf1eee1,0xd9d3c7,0x76518d,0xb64c8c,0xe3bd55];
-  const flowerMats=flowerColors.map(color=>new THREE.MeshStandardMaterial({color,roughness:.72}));
-  const stemMat=new THREE.MeshStandardMaterial({color:0x385b35,roughness:1});
-  const flowerHeads=flowerMats.map(mat=>new THREE.InstancedMesh(new THREE.SphereGeometry(.12,7,5),mat,180));
-  const flowerStems=new THREE.InstancedMesh(new THREE.CylinderGeometry(.025,.035,.42,5),stemMat,720);
-  const hedgeMat=new THREE.MeshStandardMaterial({color:0x405e35,roughness:1});
-  const hedgeInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),hedgeMat,64);
-  const planterMat=new THREE.MeshStandardMaterial({color:0xaaa18f,roughness:.94});
-  const planterSoil=new THREE.MeshStandardMaterial({color:0x473d31,roughness:1});
-  const planterGreen=new THREE.MeshStandardMaterial({color:0x557447,roughness:1});
-  const planterInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(3.1,.82,1.25),planterMat,12);
-  const soilInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(2.82,.12,.98),planterSoil,12);
-  const shrubInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(.52,8,6),planterGreen,48);
   for(const poly of polygons){
     const ring=poly?.[0];if(!ring||ring.length<4)continue;
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
@@ -548,55 +558,41 @@ function addSquareIsland(feature){
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
     const lawnMat=new THREE.MeshStandardMaterial({color:0x627a4d,roughness:1});
     const lawn=new THREE.Mesh(new THREE.ShapeGeometry(shape),lawnMat);lawn.rotation.x=-Math.PI/2;lawn.position.y=-.038;lawn.receiveShadow=true;scene.add(lawn);
-    // A broad stone promenade follows the landscaped island's inner edge.
-    const walk=new THREE.Mesh(new THREE.RingGeometry(30.5,32.2,96),squarePavingMat);
-    walk.rotation.x=-Math.PI/2;walk.position.set(center.x,.018,center.z);walk.receiveShadow=true;scene.add(walk);
-    const curb=new THREE.Mesh(new THREE.TorusGeometry(32.25,.18,6,96),curbMat);
-    curb.rotation.x=Math.PI/2;curb.position.set(center.x,.12,center.z);scene.add(curb);
+
+    // Keep the mapped circular walkways and island edge; the garden plots themselves
+    // are now rendered from their actual OSM polygons instead of invented oval beds.
+    const innerWalk=new THREE.Mesh(new THREE.RingGeometry(30.5,32.2,128),squarePavingMat);
+    innerWalk.rotation.x=-Math.PI/2;innerWalk.position.set(center.x,.018,center.z);innerWalk.receiveShadow=true;scene.add(innerWalk);
+    const innerCurb=new THREE.Mesh(new THREE.TorusGeometry(32.25,.18,6,128),curbMat);
+    innerCurb.rotation.x=Math.PI/2;innerCurb.position.set(center.x,.12,center.z);scene.add(innerCurb);
     const edge=ribbonGeometry(pts,.48,.12);if(edge)curbBatches.push(edge);
-    // Five long, low flower beds form the layered planting visible around the monument.
-    for(let bed=0;bed<5;bed++){
-      const angle=bed*Math.PI*2/5-.42,rad=20.5;
-      const bx=center.x+Math.cos(angle)*rad,bz=center.z+Math.sin(angle)*rad;
-      const rotation=angle+Math.PI/2;
-      const soil=new THREE.Mesh(new THREE.CylinderGeometry(1,1,.22,32),planterSoil);
-      soil.position.set(bx,.11,bz);soil.rotation.y=rotation;soil.scale.set(7.7,1,2.7);soil.receiveShadow=true;scene.add(soil);
-      const border=new THREE.Mesh(new THREE.TorusGeometry(1,.055,5,48),planterMat);
-      border.position.set(bx,.24,bz);border.rotation.x=Math.PI/2;border.scale.set(7.65,2.65,1);scene.add(border);
-      for(let j=0;j<110;j++){
-        const seed=bed*173+j*37+11;
-        const u=((Math.sin(seed*12.9898)*43758.5453)%1+1)%1;
-        const v=((Math.sin(seed*78.233)*12345.6789)%1+1)%1;
-        const lx=(u*2-1)*6.9,lz=(v*2-1)*2.25;
-        if((lx*lx)/(6.9*6.9)+(lz*lz)/(2.25*2.25)>.88)continue;
-        const x=bx+Math.cos(rotation)*lx-Math.sin(rotation)*lz;
-        const z=bz+Math.sin(rotation)*lx+Math.cos(rotation)*lz;
-        const type=(j+bed*2)%flowerHeads.length;
-        const inst=flowerHeads[type],idx=inst.count++;
-        _dummy.position.set(x,.69+(j%3)*.035,z);_dummy.rotation.set(0,0,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();inst.setMatrixAt(idx,_dummy.matrix);
-        const si=flowerStems.count++;_dummy.position.set(x,.43,z);_dummy.scale.set(1,1,1);_dummy.updateMatrix();flowerStems.setMatrixAt(si,_dummy.matrix);
-      }
+
+    // A restrained outer tree ring frames the landscaped roundabout without filling
+    // its small radial flower beds with oversized vegetation.
+    for(let i=0;i<10;i++){
+      const a=i*Math.PI*2/10+.2;
+      addTree(center.x+Math.cos(a)*43.8,center.z+Math.sin(a)*43.8,.9+(i%3)*.1);
     }
-    // Clipped evergreen mounds and stone troughs sit around the outer landscaped ring.
-    for(let i=0;i<48;i++){
-      const a=i*Math.PI*2/48,rad=37.2;
-      _dummy.position.set(center.x+Math.cos(a)*rad,.58,center.z+Math.sin(a)*rad);
-      _dummy.rotation.set(0,-a,0);_dummy.scale.set(1.55,.72,.92);_dummy.updateMatrix();hedgeInstances.setMatrixAt(i,_dummy.matrix);
-    }
-    for(let i=0;i<12;i++){
-      const a=i*Math.PI*2/12+.18,rad=42.2,x=center.x+Math.cos(a)*rad,z=center.z+Math.sin(a)*rad;
-      _dummy.position.set(x,.44,z);_dummy.rotation.set(0,-a,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();planterInstances.setMatrixAt(i,_dummy.matrix);
-      _dummy.position.set(x,.88,z);_dummy.updateMatrix();soilInstances.setMatrixAt(i,_dummy.matrix);
-      for(let j=0;j<4;j++){const aa=a+j*Math.PI/2;_dummy.position.set(x+Math.cos(aa)*.62,1.28,z+Math.sin(aa)*.25);_dummy.scale.set(.72,.62,.62);_dummy.updateMatrix();shrubInstances.setMatrixAt(i*4+j,_dummy.matrix);}
-    }
-    // Trees are deliberately placed on the outer edge so the central landmark stays visible.
-    for(let i=0;i<10;i++){const a=i*Math.PI*2/10+.2;addTree(center.x+Math.cos(a)*43.8,center.z+Math.sin(a)*43.8,.95+(i%3)*.12);}
     let perimeter=0;for(let i=1;i<pts.length;i++)perimeter+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z);
-    for(let d=12;d<perimeter;d+=23){const p=pointAlong(pts,d);const dx=center.x-p.x,dz=center.z-p.z,len=Math.hypot(dx,dz)||1;addStreetLamp(p.x+dx/len*3.2,p.z+dz/len*3.2,Math.atan2(-dz,dx));}
+    for(let d=12;d<perimeter;d+=23){
+      const p=pointAlong(pts,d),dx=center.x-p.x,dz=center.z-p.z,len=Math.hypot(dx,dz)||1;
+      addStreetLamp(p.x+dx/len*3.2,p.z+dz/len*3.2,Math.atan2(-dz,dx));
+    }
   }
-  for(const inst of [...flowerHeads,flowerStems,hedgeInstances,planterInstances,soilInstances,shrubInstances]){
-    inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();scene.add(inst);
+}
+async function buildGardenFlowers(){
+  if(!gardenFlowerPlacements.length)return;
+  const stemMat=new THREE.MeshStandardMaterial({color:0x456b39,roughness:1});
+  const flowerColors=[0xf1eee1,0xb64c8c,0xe3bd55,0xd9d3c7];
+  const stems=new THREE.InstancedMesh(new THREE.CylinderGeometry(.025,.035,.28,5),stemMat,gardenFlowerPlacements.length);
+  const heads=flowerColors.map(color=>new THREE.InstancedMesh(new THREE.SphereGeometry(.115,7,5),new THREE.MeshStandardMaterial({color,roughness:.72}),gardenFlowerPlacements.length));
+  for(let i=0;i<gardenFlowerPlacements.length;i++){
+    const p=gardenFlowerPlacements[i];
+    _dummy.position.set(p.x,.14*p.scale,p.z);_dummy.rotation.set(0,0,0);_dummy.scale.set(1,p.scale,1);_dummy.updateMatrix();stems.setMatrixAt(i,_dummy.matrix);
+    _dummy.position.set(p.x,.32*p.scale,p.z);_dummy.scale.setScalar(p.scale);_dummy.updateMatrix();heads[p.color].setMatrixAt(heads[p.color].count++,_dummy.matrix);
   }
+  stems.instanceMatrix.needsUpdate=true;stems.computeBoundingSphere();scene.add(stems);
+  for(const mesh of heads){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);}
 }
 function addFountains(points){
   const clusters=[];
@@ -826,8 +822,9 @@ function prepareUnderpass(){
 function addRoundaboutDetails(){
   if(!roundaboutFountainCenter)return;
   const {x,z}=roundaboutFountainCenter,group=new THREE.Group();
-  const paving=new THREE.Mesh(new THREE.RingGeometry(19.6,22.1,128),squarePavingMat);paving.rotation.x=-Math.PI/2;paving.position.set(x,.035,z);group.add(paving);
-  const water=new THREE.Mesh(new THREE.CircleGeometry(19.35,128),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(x,.065,z);group.add(water);
+  const radius=roundaboutFountainRadius;
+  const paving=new THREE.Mesh(new THREE.RingGeometry(radius+.25,radius+2.55,128),squarePavingMat);paving.rotation.x=-Math.PI/2;paving.position.set(x,.035,z);group.add(paving);
+  const water=new THREE.Mesh(new THREE.CircleGeometry(radius,128),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(x,.065,z);group.add(water);
   const ringMat=new THREE.MeshStandardMaterial({color:0xd0c8b7,roughness:.7,metalness:.08}),darkRingMat=new THREE.MeshStandardMaterial({color:0x777b76,roughness:.82});
   for(const [radius,tube,mat] of [[19.45,.34,ringMat],[16.4,.16,darkRingMat],[12.1,.22,ringMat],[7.2,.16,darkRingMat],[3.3,.28,ringMat]]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,tube,8,128),mat);ring.rotation.x=Math.PI/2;ring.position.set(x,.16,z);group.add(ring);}
   const spokeMat=new THREE.MeshStandardMaterial({color:0xbcb4a4,roughness:.8});
@@ -1010,7 +1007,8 @@ async function load(){
     if(squareFeature)addSquareIsland(squareFeature);
     for(const f of data.features){
       const p=f.properties||{};
-      if(p.leisure==='park'||p.leisure==='garden'||p.landuse==='village_green')addLandPolygon(f,'park');
+      if(p.leisure==='park'||p.landuse==='village_green')addLandPolygon(f,'park');
+      else if(p.leisure==='garden')addLandPolygon(f,'garden');
       else if(p.landuse==='grass')addLandPolygon(f,'grass');
       else if(p.landuse==='residential')addLandPolygon(f,'residential');
       else if(p.natural==='scrub'||p.natural==='wood'||p.natural==='heath')addLandPolygon(f,'grass');
@@ -1026,7 +1024,7 @@ async function load(){
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
       else if(p.natural==='water'||p.waterway==='river')addWaterway(f);
     }
-    await Promise.all([buildVegetation(),buildParkShrubs(),loadPBRTextures()]);
+    await Promise.all([buildVegetation(),buildParkShrubs(),buildGardenFlowers(),loadPBRTextures()]);
     prepareUnderpass();
     const fountainCount=addFountains(fountainPoints);
     addRoundaboutRoad();
