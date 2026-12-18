@@ -1,4 +1,6 @@
+from io import BytesIO
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import pytest
 
@@ -86,3 +88,57 @@ def test_area_yes_allows_explicit_area_without_default_area_tag():
     })
     assert feature is not None
     assert feature["geometry"]["type"] == "Polygon"
+
+
+
+def test_fetch_writes_geojson_and_provenance_without_live_network(monkeypatch, tmp_path: Path):
+    import json
+    import syria_geo.osm as osm
+
+    payload = {
+        "elements": [{
+            "type": "node", "id": 123, "lat": 33.51, "lon": 36.28,
+            "tags": {"amenity": "school", "name": "Example"},
+        }],
+        "osm3s": {"timestamp_osm_base": "2026-12-18T00:00:00Z"},
+    }
+    captured = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps(payload).encode()
+
+    def fake_urlopen(request, timeout):
+        captured["query"] = parse_qs(request.data.decode())["data"][0]
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(osm.urllib.request, "urlopen", fake_urlopen)
+    output = tmp_path / "damascus.geojson"
+    metadata = fetch_osm_geojson(
+        (33.50, 36.25, 33.55, 36.30), output, retries=0
+    )
+
+    written = json.loads(output.read_text(encoding="utf-8"))
+    sidecar = json.loads(output.with_suffix(".metadata.json").read_text(encoding="utf-8"))
+    assert written["features"][0]["id"] == "node/123"
+    assert metadata["feature_count"] == 1
+    assert sidecar["license"] == "Open Database License (ODbL) 1.0"
+    assert "way(33.5,36.25,33.55,36.3)" in captured["query"]
+    assert '[~"^(building|highway|' in captured["query"]
+    assert captured["timeout"] == 90
+
+
+def test_invalid_timeout_and_retry_count_are_rejected(tmp_path: Path):
+    with pytest.raises(ValueError):
+        fetch_osm_geojson((33.5, 36.2, 33.6, 36.3), tmp_path / "out.geojson",
+                          timeout_seconds=0)
+    with pytest.raises(ValueError):
+        fetch_osm_geojson((33.5, 36.2, 33.6, 36.3), tmp_path / "out.geojson",
+                          retries=-1)
