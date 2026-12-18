@@ -1,8 +1,8 @@
 # Project Syria GeoPipeline
 
-An offline Python prototype that converts a GeoJSON FeatureCollection into deterministic 1 km metric grid tiles.
+A Python geospatial preparation prototype that fetches bounded OpenStreetMap test areas and converts GeoJSON FeatureCollections into deterministic 1 km metric grid tiles.
 
-This is the first data-preparation tool, not the game runtime and not a full-country downloader. It intentionally does not fetch map data or depend on Google services.
+This is a data-preparation tool, not the game runtime or a full-country downloader. The optional Overpass adapter is deliberately restricted to small test areas; it does not depend on Google services.
 
 ## Requirements
 
@@ -36,6 +36,20 @@ syria-geo tile \
 ```
 
 The target CRS is deliberately not hard-coded yet. Syria crosses UTM zone boundaries, so the project must evaluate a country-wide coordinate strategy and quantify its distance/scale distortion before selecting one.
+
+## Fetch a small OSM test area
+
+Use a small bounding box around the first Damascus prototype area. Bounds are WGS84 in **south,west,north,east** order:
+
+```bash
+syria-geo fetch-osm --bbox "33.50,36.25,33.56,36.32" --output ./input/damascus-test.geojson
+```
+
+The adapter fetches OSM nodes and ways from Overpass, retains OSM IDs and tags, and writes a neighbouring `.metadata.json` with the retrieval timestamp, Overpass endpoint, query bounds, ODbL license and attribution. It has a strict 0.15-degree maximum per side to prevent accidental large-area requests. Do not repeatedly poll Overpass or use it for country-scale downloads; use a suitable regional extract provider for that stage.
+
+**Important limitations:** relations are currently excluded, so multipolygon buildings and other relation-based areas are not complete. Closed ways tagged as area features are emitted as polygons; other ways are lines. Review geometry and source coverage before treating the output as production data.
+
+OpenStreetMap data is licensed under the Open Database License (ODbL) 1.0. Preserve attribution (**© OpenStreetMap contributors**) and review ODbL obligations before publishing derived databases or game data.
 
 ## Projection screening
 
@@ -75,7 +89,7 @@ python -m pytest
 
 ## Current limitations
 
-- GeoJSON input only; OSM PBF ingestion is a later adapter.
+- GeoJSON tiling input; the Overpass adapter currently fetches bounded OSM nodes/ways only (no relations or PBF ingestion).
 - No elevation raster tiling yet.
 - No Unreal Engine asset generation yet.
 - No automatic choice of Syria's projected CRS.
