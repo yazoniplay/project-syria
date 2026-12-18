@@ -811,7 +811,7 @@ function prepareUnderpass(){
     if(insideOpenRamp(projection.t)&&projection.distance<14.1)continue;
     kept.push(ia,ib,ic);
   }
-  groundGeo.setIndex(new Uint16Array(kept));groundGeo.computeVertexNormals();gp.needsUpdate=true;
+  groundGeo.setIndex(new THREE.BufferAttribute(new Uint16Array(kept),1));groundGeo.computeVertexNormals();gp.needsUpdate=true;
   makeUnderpassWall(centerline,-1,pathData);makeUnderpassWall(centerline,1,pathData);
   addUnderpassPortal(centerline,pathData,.34);addUnderpassPortal(centerline,pathData,.66);
   for(const feature of tunnelRoadFeatures){
