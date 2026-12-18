@@ -406,7 +406,7 @@ function addLandPolygon(feature,kind){
     mesh.rotation.x=-Math.PI/2;mesh.position.y=kind==='water'?.012:-.018;scene.add(mesh);greenCount++;
     if(kind==='park'||kind==='garden'){
       const area=Math.abs(pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z;},0))/2;
-      const wanted=THREE.MathUtils.clamp(Math.round(area/(kind==='park'?115:82)),kind==='park'?5:3,kind==='park'?42:24);
+      const wanted=THREE.MathUtils.clamp(Math.round(area/(kind==='park'?92:70)),kind==='park'?7:4,kind==='park'?54:30);
       plantParkTrees(pts,wanted);
     }
   }
