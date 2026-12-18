@@ -45,7 +45,7 @@ def _stable_feature_id(feature: dict[str, Any], index: int) -> str:
 
 
 def _tile_name(x: int, y: int) -> str:
-    return f"x{x:+07d}_y{y:+07d}"
+    return f"x{x:+06d}_y{y:+06d}"
 
 
 def split_geojson(
