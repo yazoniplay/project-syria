@@ -36,8 +36,9 @@ const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xc6bca9,260,1250);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,1800);
 camera.position.set(-30,1.8,12);
-const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));
+const isSmallScreen=matchMedia('(max-width: 800px)').matches;
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?1.5:2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -61,7 +62,7 @@ scene.background=skyTexture;
 const hemi=new THREE.HemisphereLight(0xe0edfa,0x766a59,1.25);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe6c6,2.0);
 sun.position.set(-115,175,85);sun.castShadow=true;
-sun.shadow.mapSize.set(1024,1024);
+sun.shadow.mapSize.set(isSmallScreen?1024:2048,isSmallScreen?1024:2048);
 sun.shadow.camera.left=-180;sun.shadow.camera.right=180;
 sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
 sun.shadow.camera.near=.5;sun.shadow.camera.far=650;
@@ -74,9 +75,9 @@ groundGeo.rotateX(-Math.PI/2);
 const gp=groundGeo.attributes.position, groundColors=[];
 for(let i=0;i<gp.count;i++){
   const x=gp.getX(i),z=gp.getZ(i);
-  const n=Math.sin(x*.018)*.55+Math.cos(z*.014)*.42+Math.sin((x+z)*.009)*.35;
-  gp.setY(i,-.12+n*.08);
-  const c=new THREE.Color().setRGB(.58+n*.018,.57+n*.016,.45+n*.012);
+  gp.setY(i,-.12);
+  const grain=.006*Math.sin(x*1.73+z*.91);
+  const c=new THREE.Color().setRGB(.58+grain,.57+grain,.45+grain);
   groundColors.push(c.r,c.g,c.b);
 }
 groundGeo.setAttribute('color',new THREE.Float32BufferAttribute(groundColors,3));
@@ -84,7 +85,7 @@ const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColo
 // The spawn anchor is the Damascene Sword monument at Umayyad Square.
 const origin={lat:33.51380,lon:36.27658};const bounds={south:33.5078,west:36.2700,north:33.5185,east:36.2850};
 const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
-function baseGroundY(x,z){const n=Math.sin(x*.018)*.55+Math.cos(z*.014)*.42+Math.sin((x+z)*.009)*.35;return -.12+n*.08;}
+function baseGroundY(x,z){return -.12;}
 function makeSurfaceTexture(base,seed){
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
   const ctx=canvas.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,256);
@@ -153,9 +154,10 @@ async function loadPBRTextures(){
   const loader=new THREE.TextureLoader();
   const load=(path,color=false)=>loader.loadAsync('./assets/materials/'+path).then(t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;});
   const safe=async path=>{try{return await load(path);}catch(error){console.warn('Optional PBR map unavailable:',path,error);return null;}};
-  const [asphaltColor,asphaltNormal,asphaltRough,pavingColor,pavingNormal,pavingRough]=await Promise.all([
+  const [asphaltColor,asphaltNormal,asphaltRough,pavingColor,pavingNormal,pavingRough,plasterColor,plasterNormal,plasterRough]=await Promise.all([
     safe('asphalt/color.jpg'),safe('asphalt/normal.jpg'),safe('asphalt/roughness.jpg'),
-    safe('paving/color.jpg'),safe('paving/normal.jpg'),safe('paving/roughness.jpg')
+    safe('paving/color.jpg'),safe('paving/normal.jpg'),safe('paving/roughness.jpg'),
+    safe('walls/color.jpg'),safe('walls/normal.jpg'),safe('walls/roughness.jpg')
   ]);
   const fallbackTexture=(kind)=>{
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;const ctx=canvas.getContext('2d');
@@ -171,6 +173,12 @@ async function loadPBRTextures(){
   if(pavingColor){const roadPaving=pavingColor.clone();roadPaving.repeat.set(3.05,3.05);sidewalkMat.map=roadPaving;const squarePaving=pavingColor.clone();squarePaving.repeat.set(1/1.3,1/1.3);squarePavingMat.map=squarePaving;}
   if(pavingNormal){const roadNormal=pavingNormal.clone();roadNormal.repeat.set(3.05,3.05);sidewalkMat.normalMap=roadNormal;sidewalkMat.normalScale.set(.55,.55);const squareNormal=pavingNormal.clone();squareNormal.repeat.set(1/1.3,1/1.3);squarePavingMat.normalMap=squareNormal;squarePavingMat.normalScale.set(.65,.65);}
   if(pavingRough){const roadRough=pavingRough.clone();roadRough.repeat.set(3.05,3.05);sidewalkMat.roughnessMap=roadRough;const squareRough=pavingRough.clone();squareRough.repeat.set(1/1.3,1/1.3);squarePavingMat.roughnessMap=squareRough;}
+  if(plasterColor){
+    const wallColor=plasterColor.clone();wallColor.repeat.set(.48,.48);
+    const wallNormal=plasterNormal?plasterNormal.clone():null;if(wallNormal)wallNormal.repeat.set(.48,.48);
+    const wallRough=plasterRough?plasterRough.clone():null;if(wallRough)wallRough.repeat.set(.48,.48);
+    buildingMats.forEach((material,index)=>{material.color.set(buildingPalette[index]);material.map=wallColor;material.normalMap=wallNormal;material.roughnessMap=wallRough;material.normalScale.set(.28,.28);material.roughness=.96;material.needsUpdate=true;});
+  }
   roadMat.needsUpdate=true;sidewalkMat.needsUpdate=true;squarePavingMat.needsUpdate=true;
 }
 const fountainStoneMat=new THREE.MeshStandardMaterial({color:0x8e887d,roughness:.82});
