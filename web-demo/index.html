@@ -25,6 +25,7 @@
 <div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · procedural details · prototype build</div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9db7c2);scene.fog=new THREE.Fog(0x9db7c2,180,850);
 const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,1500);camera.position.set(0,2.1,0);
@@ -46,6 +47,7 @@ const origin={lat:33.522522,lon:36.292057};const bounds={south:33.51789995,west:
 const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
 const roadMat=new THREE.MeshStandardMaterial({color:0x44484a,roughness:1});
 const buildingMats=[0xc9bca5,0xb7aa96,0xd4c9b5,0xaaa18f,0xd8d0bf].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.92}));
+const buildingBatches=buildingMats.map(()=>[]),roadBatches=[],waterBatches=[];
 const windowMat=new THREE.MeshStandardMaterial({color:0x344a50,roughness:.28,metalness:.18});
 const balconyMat=new THREE.MeshStandardMaterial({color:0x8c8172,roughness:.8});
 const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,55000);
@@ -58,7 +60,7 @@ trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInst
 const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0;
 const widthByType={motorway:12,trunk:10,primary:9,secondary:7,tertiary:6,residential:5,unclassified:4.5,service:3.5,footway:1.6,path:1.4};
 let roadCount=0,buildingCount=0;
-function addRoad(points,width){if(points.length<2)return;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;let nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,.035,points[i].z+nz,points[i].x-nx,.035,points[i].z-nz);if(i<points.length-1){let n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();scene.add(new THREE.Mesh(g,roadMat));roadCount++}
+function addRoad(points,width){if(points.length<2)return;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;let nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,.035,points[i].z+nz,points[i].x-nx,.035,points[i].z-nz);if(i<points.length-1){let n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();roadBatches.push(g);roadCount++}
 function addWindow(x,y,z,angle,w=1.05,h=1.15){
   if(windowInstances.count>=windowInstances.instanceMatrix.count)return;
   _dummy.position.set(x,y,z);_dummy.rotation.set(0,angle,0);_dummy.scale.set(w,h,1);_dummy.updateMatrix();
@@ -98,10 +100,11 @@ function addBuildingFeature(feature){
     const levels=parseFloat(tags['building:levels']||'');
     const floors=Math.max(1,Math.min(12,Number.isFinite(levels)&&levels>0?Math.round(levels):Math.round((rawH||8)/3)));
     const height=Math.min(60,Math.max(3,Number.isFinite(rawH)&&rawH>0?rawH:floors*3));
-    const wall=buildingMats[buildingCount%buildingMats.length];
+    const materialIndex=buildingCount%buildingMats.length;
+    const wall=buildingMats[materialIndex];
     const geo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
     geo.rotateX(-Math.PI/2);geo.translate(center.x,0,center.z);geo.computeVertexNormals();
-    scene.add(new THREE.Mesh(geo,wall));buildingCount++;
+    buildingBatches[materialIndex].push(geo);buildingCount++;
     // Procedural facade details: restrained windows and occasional shallow balconies.
     // (-dz,dx) points inward on a counter-clockwise ring (positive area in x/z) and outward
     // on a clockwise one, so pick the side from the ring's winding.
@@ -161,7 +164,7 @@ function addWaterway(feature){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));if(pts.length<2)continue;
     const verts=[],idx=[],width=feature.properties?.waterway==='river'?5:2;
     for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(pts[i].x+nx,.018,pts[i].z+nz,pts[i].x-nx,.018,pts[i].z-nz);if(i<pts.length-1){const n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}
-    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();scene.add(new THREE.Mesh(geo,landMaterials.water));roadCount++;
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();waterBatches.push(geo);roadCount++;
   }
 }
 function addRoadFeature(feature){
@@ -191,6 +194,22 @@ async function load(){
       else if(p.highway)addRoadFeature(f);
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
       else if(p.natural==='water'||p.waterway==='river')addWaterway(f);
+    }
+    // Merge static geometry into a handful of meshes. This cuts thousands of
+    // individual building draw calls down to one per facade material on mobile.
+    for(let i=0;i<buildingBatches.length;i++){
+      if(buildingBatches[i].length){
+        const merged=mergeGeometries(buildingBatches[i],false);
+        if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,buildingMats[i]));}
+      }
+    }
+    if(roadBatches.length){
+      const merged=mergeGeometries(roadBatches,false);
+      if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,roadMat));}
+    }
+    if(waterBatches.length){
+      const merged=mergeGeometries(waterBatches,false);
+      if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,landMaterials.water));}
     }
     windowInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;
     trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
