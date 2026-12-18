@@ -128,6 +128,7 @@ def fetch_osm_geojson(
     endpoint: str = OVERPASS_DEFAULT,
     timeout_seconds: int = 90,
     retries: int = 2,
+    fallback_endpoints: tuple[str, ...] = ("https://overpass.private.coffee/api/interpreter",),
 ) -> dict[str, Any]:
     """Fetch nodes and ways using (south, west, north, east) bounds."""
     south, west, north, east = bbox
@@ -155,17 +156,35 @@ def fetch_osm_geojson(
     )
     payload = None
     error: Exception | None = None
-    for attempt in range(retries + 1):
-        try:
-            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+    successful_endpoint = None
+    endpoints_attempted: list[str] = []
+    endpoints = tuple(dict.fromkeys((endpoint, *fallback_endpoints)))
+    for candidate_endpoint in endpoints:
+        endpoints_attempted.append(candidate_endpoint)
+        candidate_request = urllib.request.Request(
+            candidate_endpoint,
+            data=urllib.parse.urlencode({"data": query}).encode(),
+            headers={"User-Agent": "ProjectSyriaGeoPipeline/0.1 (research prototype)",
+                     "Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        for attempt in range(retries + 1):
+            try:
+                with urllib.request.urlopen(candidate_request, timeout=timeout_seconds) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                successful_endpoint = candidate_endpoint
+                break
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+                error = exc
+                if attempt < retries:
+                    time.sleep(2 ** attempt)
+        if payload is not None:
             break
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            error = exc
-            if attempt < retries:
-                time.sleep(2 ** attempt)
     if payload is None:
-        raise RuntimeError(f"Overpass request failed after {retries + 1} attempts: {error}")
+        raise RuntimeError(
+            f"Overpass request failed across {len(endpoints_attempted)} endpoints "
+            f"and {retries + 1} attempts each: {error}"
+        )
 
     elements = payload.get("elements", [])
     features = [f for item in elements if (f := _feature(item)) is not None]
@@ -177,7 +196,8 @@ def fetch_osm_geojson(
     metadata = {
         "format_version": 1,
         "source": "OpenStreetMap via Overpass API",
-        "endpoint": endpoint,
+        "endpoint": successful_endpoint,
+        "endpoints_attempted": endpoints_attempted,
         "query_bbox_south_west_north_east": list(bbox),
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
         "osm_base_timestamp": payload.get("osm3s", {}).get("timestamp_osm_base"),
