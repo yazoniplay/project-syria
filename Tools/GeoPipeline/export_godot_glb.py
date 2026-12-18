@@ -151,6 +151,7 @@ def export_glb(
     road_surface_offset: float = 0.08,
     building_base_offset: float = 0.0,
     vertical_scale: float = 1.0,
+    osm_local: bool = True,
 ) -> dict[str, Any]:
     """Build the GLB. DEM and OSM coordinates must share the same metre CRS."""
     if default_building_height <= 0 or vertical_scale <= 0:
@@ -211,10 +212,11 @@ def export_glb(
                 continue
             geometry = shape(geometry_data)
             tags = feature.get("properties") or {}
-            # OSM vectors are supplied in the same projected local-metre CRS as the DEM.
-            # Translate them into a tile-local origin before writing glTF.
-            from shapely.affinity import translate
-            geometry = translate(geometry, xoff=-origin_x, yoff=-origin_y)
+            # By default OSM vectors are already tile-local metres. With --osm-absolute,
+            # they are projected easting/northing values and need the DEM origin removed.
+            if not osm_local:
+                from shapely.affinity import translate
+                geometry = translate(geometry, xoff=-origin_x, yoff=-origin_y)
 
             if tags.get("building") or tags.get("building:part"):
                 height = _building_height(tags, default_building_height) * vertical_scale
@@ -225,7 +227,7 @@ def export_glb(
                     pass
                 for poly in _polygons(geometry):
                     point = poly.representative_point()
-                    base = terrain_height(point.x + origin_x, point.y + origin_y)
+                    base = terrain_height(point.x + (origin_x if osm_local else 0.0), point.y + (origin_y if osm_local else 0.0))
                     mesh = _mesh_from_polygons([poly], base_z=(base + min_height + building_base_offset) * vertical_scale, height=(height - min_height) * vertical_scale)
                     if mesh is not None:
                         building_meshes.append(mesh)
@@ -235,7 +237,7 @@ def export_glb(
                     if line.length > 0:
                         for road_poly in _polygons(line.buffer(width / 2.0, cap_style="flat", join_style="mitre")):
                             point = road_poly.representative_point()
-                            base = terrain_height(point.x + origin_x, point.y + origin_y)
+                            base = terrain_height(point.x + (origin_x if osm_local else 0.0), point.y + (origin_y if osm_local else 0.0))
                             road_mesh = _mesh_from_polygons([road_poly], base_z=(base + road_surface_offset) * vertical_scale)
                             if road_mesh is not None:
                                 road_meshes.append(road_mesh)
@@ -279,6 +281,7 @@ def main() -> None:
     parser.add_argument("--road-surface-offset", type=float, default=0.08)
     parser.add_argument("--building-base-offset", type=float, default=0.0)
     parser.add_argument("--vertical-scale", type=float, default=1.0)
+    parser.add_argument("--osm-absolute", action="store_true", help="OSM coordinates are projected easting/northing, not tile-local metres")
     args = parser.parse_args()
     result = export_glb(
         args.dem, args.osm, args.output,
@@ -286,6 +289,7 @@ def main() -> None:
         road_surface_offset=args.road_surface_offset,
         building_base_offset=args.building_base_offset,
         vertical_scale=args.vertical_scale,
+        osm_local=not args.osm_absolute,
     )
     print(json.dumps(result, indent=2))
 
