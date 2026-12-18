@@ -1271,7 +1271,8 @@ async function load(){
     const data=await res.json();
     if(!Array.isArray(data.features))throw Error('Packaged map file is invalid');
     addLandmarkBuildings(data);
-    // Draw land cover first, then buildings and roads.
+    // Draw land cover first, then buildings and roads. The Barada River (water=river, waterway=river)
+    // is covered or culverted through this district, so only the mapped fountain basins are drawn as water.
     const squareFeature=data.features.find(f=>f.properties?.wikidata==='Q7881221'&&f.properties?.place==='square'&&['Polygon','MultiPolygon'].includes(f.geometry?.type));
     if(squareFeature)addSquareIsland(squareFeature);
     for(const f of data.features){
@@ -1281,7 +1282,7 @@ async function load(){
       else if(p.landuse==='grass')addLandPolygon(f,'grass');
       else if(p.landuse==='residential')addLandPolygon(f,'residential');
       else if(p.natural==='scrub'||p.natural==='wood'||p.natural==='heath')addLandPolygon(f,'grass');
-      else if(p.natural==='water'||p.waterway==='river')addLandPolygon(f,'water');
+      else if(p.natural==='water'&&p.water!=='river')addLandPolygon(f,'water');
     }
     const buildingFeatures=data.features.filter(f=>f.properties?.building);
     const rankBuildingGeometry=f=>f.geometry?.type==='MultiPolygon'?0:f.geometry?.type==='Polygon'?1:f.geometry?.type==='LineString'?2:f.geometry?.type==='MultiLineString'?3:4;
@@ -1296,7 +1297,7 @@ async function load(){
       else if(p.highway&&p.highway!=='traffic_signals'&&p.highway!=='bus_stop'&&p.highway!=='speed_camera')addRoadFeature(f);
       else if(p.amenity==='fountain'&&g?.type==='Point'){const [lon,lat]=g.coordinates;fountainPoints.push(toLocal(lat,lon));}
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
-      else if(p.natural==='water'||p.waterway==='river')addWaterway(f);
+      else if(p.natural==='water'&&p.water!=='river')addWaterway(f);
     }
     await Promise.all([buildVegetation(),buildParkShrubs(),buildGardenFlowers(),loadPBRTextures()]);
     prepareUnderpass();
