@@ -63,6 +63,7 @@ python -m pytest
 - No elevation raster tiling yet.
 - No Unreal Engine asset generation yet.
 - No automatic choice of Syria's projected CRS.
+- Lower-dimensional clipping contacts are discarded (for example, a road touching a neighbouring tile at one corner does not become a point). Point and multipoint features use deterministic floor-based tile ownership.
 - No topology repair or geometry simplification; invalid input should be rejected or fixed upstream.
 - This tool prepares data offline; runtime seamless streaming is a separate Unreal system.
 
