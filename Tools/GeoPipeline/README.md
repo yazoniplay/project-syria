@@ -7,7 +7,8 @@ This is a data-preparation tool, not the game runtime or a full-country download
 ## Requirements
 
 - Python 3.11+
-- Dependencies: Shapely 2.x and pyproj 3.x
+- Core dependencies: Shapely 2.x and pyproj 3.x
+- Optional DEM dependencies: rasterio 1.3+ and NumPy 1.26+
 
 ## Install
 
@@ -19,7 +20,7 @@ python -m venv .venv
 .venv\Scripts\activate
 # macOS/Linux:
 source .venv/bin/activate
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,dem]"
 ```
 
 ## Run
@@ -36,6 +37,22 @@ syria-geo tile \
 ```
 
 The target CRS is deliberately not hard-coded yet. Syria crosses UTM zone boundaries, so the project must evaluate a country-wide coordinate strategy and quantify its distance/scale distortion before selecting one.
+
+## Tile elevation rasters
+
+Install the optional raster dependencies with `python -m pip install -e ".[dem]"`. Then reproject a georeferenced DEM into the same metric tile grid:
+
+```bash
+syria-geo tile-dem \
+  --input ./input/dem.tif \
+  --output ./build/damascus-elevation \
+  --target-crs "<validated projected metric CRS>" \
+  --tile-size-m 1000 \
+  --resolution-m 30 \
+  --resampling bilinear
+```
+
+The command writes one compressed, single-band GeoTIFF per non-empty tile plus `elevation-manifest.json`. Every tile has exact metric bounds and a consistent pixel grid. The requested resolution is rounded to a whole number of pixels per tile, so the recorded actual pixel size can differ slightly. The source vertical datum is preserved and recorded; this tool does not convert vertical datums or correct elevation bias. Choose a target CRS only after projection screening.
 
 ## Fetch a small OSM test area
 
@@ -90,7 +107,7 @@ python -m pytest
 ## Current limitations
 
 - GeoJSON tiling input; the Overpass adapter currently fetches bounded OSM nodes/ways only (no relations or PBF ingestion).
-- No elevation raster tiling yet.
+- DEM raster tiling is available through the optional rasterio extra; no vertical-datum conversion or terrain mesh generation yet.
 - No Unreal Engine asset generation yet.
 - No automatic choice of Syria's projected CRS.
 - Lower-dimensional clipping contacts are discarded (for example, a road touching a neighbouring tile at one corner does not become a point). Point and multipoint features use deterministic floor-based tile ownership.
