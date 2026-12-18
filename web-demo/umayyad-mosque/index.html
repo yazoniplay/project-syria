@@ -79,6 +79,30 @@ function arcadeZ(x,a,b,step=7.2,h=7){
 }
 function roadRibbon(coords,width){if(coords.length<2)return;const pos=[],idx=[];for(let i=0;i<coords.length;i++){const a=coords[Math.max(0,i-1)],b=coords[Math.min(coords.length-1,i+1)],dx=b[0]-a[0],dz=-(b[1]-a[1]),l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2,x=coords[i][0],z=-coords[i][1];pos.push(x+nx,.035,z+nz,x-nx,.035,z-nz);if(i<coords.length-1){const k=i*2;idx.push(k,k+2,k+1,k+1,k+2,k+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();roadGeos.push(g);}
 function roadWidth(k){return({motorway:15,trunk:13,primary:10,secondary:8,tertiary:6,residential:5,unclassified:4.5,service:3.4,living_street:4,footway:1.8,pedestrian:2.8,path:1.5,steps:1.6})[k]||3.2;}
+function gableRoofX(length,width,rise,x,y,z,material=mat.roof){
+ const e=width/2;
+ const positions=[-length/2,y,z-e,length/2,y,z-e,-length/2,y+rise,z,length/2,y+rise,z,-length/2,y,z+e,length/2,y,z+e,-length/2,y+rise,z,length/2,y+rise,z];
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex([0,2,1,1,2,3,4,5,6,5,7,6]);g.computeVertexNormals();
+ const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:material.color,roughness:.88,side:THREE.DoubleSide}));m.position.x=x;m.castShadow=true;m.receiveShadow=true;active.add(m);
+ box(length,.28,.32,x,y-.12,z-e,mat.stone);box(length,.28,.32,x,y-.12,z+e,mat.stone);box(.28,.28,width,x-length/2,y-.12,z,mat.stone);box(.28,.28,width,x+length/2,y-.12,z,mat.stone);
+}
+function gableRoofZ(length,width,rise,x,y,z,material=mat.roof){
+ const e=width/2;
+ const positions=[x-e,y,z-length/2,x-e,y,z+length/2,x,y+rise,z-length/2,x,y+rise,z+length/2,x+e,y,z-length/2,x+e,y,z+length/2,x,y+rise,z-length/2,x,y+rise,z+length/2];
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex([0,1,2,1,3,2,4,6,5,5,6,7]);g.computeVertexNormals();
+ const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:material.color,roughness:.88,side:THREE.DoubleSide}));m.castShadow=true;m.receiveShadow=true;active.add(m);
+ box(.32,.28,length,x-e,y-.12,z,mat.stone);box(.32,.28,length,x+e,y-.12,z,mat.stone);box(width,.28,.32,x,y-.12,z-length/2,mat.stone);box(width,.28,.32,x,y-.12,z+length/2,mat.stone);
+}
+function makeBaradaMosaic(){
+ const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d');x.fillStyle='#b89a45';x.fillRect(0,0,512,256);
+ for(let y=0;y<256;y+=16)for(let xx=0;xx<512;xx+=16){x.fillStyle=((xx/16+y/16)%2)?'#c9ad59':'#a98c3f';x.fillRect(xx+1,y+1,14,14);}
+ x.fillStyle='#426e70';x.beginPath();x.moveTo(0,170);x.bezierCurveTo(100,130,130,220,235,174);x.bezierCurveTo(330,125,395,205,512,155);x.lineTo(512,205);x.bezierCurveTo(395,250,330,170,235,220);x.bezierCurveTo(130,265,100,175,0,220);x.closePath();x.fill();
+ for(let i=0;i<13;i++){const xx=18+i*39,yy=65+(i%3)*15;x.fillStyle=i%2?'#657c50':'#45684d';x.fillRect(xx,yy+22,22,44);x.fillStyle='#718b55';x.beginPath();x.arc(xx+11,yy+15,18,0,Math.PI*2);x.fill();x.fillStyle='#d5c38b';x.fillRect(xx-4,yy+62,30,7);}
+ for(let i=0;i<8;i++){const xx=25+i*63;x.fillStyle='#d9c99c';x.fillRect(xx,30,34,32);x.fillStyle='#806f55';x.fillRect(xx+7,17,20,13);x.fillStyle='#e7d9b4';x.fillRect(xx+13,42,7,20);}
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;return tex;
+}
+const baradaTexture=makeBaradaMosaic();
+function mosaicPanel(parent,w,h,x,y,z,rotationY=0){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:baradaTexture,roughness:.72,side:THREE.DoubleSide}));m.position.set(x,y,z);m.rotation.y=rotationY;parent.add(m);return m;}
 function towerBox(g,w,h,d,x,y,z,m=mat.wall){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o);return o;}
 function towerCyl(g,rt,rb,h,x,y,z,n=8,m=mat.wall){const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,n),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o);return o;}
 function towerGallery(g,w,y,oct=false){if(oct){towerCyl(g,w*.56,w*.65,.65,0,y,0,8,mat.stone);towerCyl(g,w*.62,w*.62,.22,0,y+1,0,8,mat.column);for(let i=0;i<8;i++){const a=i*Math.PI/4;towerBox(g,.2,.7,.2,Math.cos(a)*w*.6,y+1.35,Math.sin(a)*w*.6,mat.column);}}else{towerBox(g,w,.65,w,0,y,0,mat.stone);towerBox(g,w,.2,.2,0,y+1.2,-w/2,mat.column);towerBox(g,w,.2,.2,0,y+1.2,w/2,mat.column);towerBox(g,.2,.2,w,-w/2,y+1.2,0,mat.column);towerBox(g,.2,.2,w,w/2,y+1.2,0,mat.column);}}
@@ -153,13 +177,17 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
   const portalGap=18,sideWall=(hw-portalGap)/2;
   box(sideWall,wh,t,-portalGap/2-sideWall/2,wh/2,frontZ,mat.wall);
   box(sideWall,wh,t,portalGap/2+sideWall/2,wh/2,frontZ,mat.wall);
-  box(hw,1.05,hd,0,wh+.53,hz,mat.roof);
-
   const aisleRows=[hz-hd/2+hd/3,hz-hd/2+2*hd/3];
   const xs=Array.from({length:19},(_,i)=>-hw/2+5+i*(hw-10)/18);
-  for(const z of aisleRows){xs.forEach(x=>column(x,z,8,.48));for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,8,2.5,.38);}
-  box(17,5.2,hd,0,14.8,hz,mat.wall);
-  box(22,.6,hd+1,0,17.5,hz,mat.roof);
+  for(const z of aisleRows){
+    xs.forEach(x=>column(x,z,8,.48));
+    for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,8,2.5,.38);
+    xs.forEach(x=>column(x,z,2.2,.25,8));
+    for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,10.2,1.15,.22);
+  }
+  const roofBase=wh+.15;
+  for(const z of [hz-hd/3,hz,hz+hd/3])gableRoofX(hw,hd/3+1.2,3.4,0,roofBase,z,mat.roof);
+  gableRoofZ(hd+1,20,4.2,0,roofBase+3.1,hz,mat.roof);
   const drum=new THREE.Mesh(new THREE.CylinderGeometry(9.1,9.5,5.2,16),mat.wall);
   drum.position.set(0,20.2,hz);drum.castShadow=true;active.add(drum);
   const dome=new THREE.Mesh(new THREE.SphereGeometry(9.4,24,16,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0x88816f,roughness:.66}));
@@ -168,6 +196,10 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
   const portalShape=new THREE.Shape();portalShape.moveTo(-9,0);portalShape.lineTo(9,0);portalShape.lineTo(0,6.2);portalShape.closePath();
   const portalMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(portalShape,{depth:1.9,bevelEnabled:false}),mat.stone);
   portalMesh.position.set(0,wh,frontZ-.2);portalMesh.castShadow=true;active.add(portalMesh);
+  mosaicPanel(active,27,5.2,-37.5,7.7,frontZ-.38,Math.PI);
+  mosaicPanel(active,27,5.2,37.5,7.7,frontZ-.38,Math.PI);
+  mosaicPanel(active,15.5,4.2,0,11.1,frontZ-.42,Math.PI);
+  for(const x of [-53,-22,22,53])box(.7,8.4,.9,x,4.2,frontZ-.35,mat.column);
   arch(-8.2,frontZ-.9,8.2,frontZ-.9,5.1,2.15,.42);
   box(1.4,wh,2,-8.7,wh/2,frontZ-.7,mat.stone);
   box(1.4,wh,2,8.7,wh/2,frontZ-.7,mat.stone);
