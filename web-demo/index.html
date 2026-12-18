@@ -128,10 +128,10 @@ const windowMat=new THREE.MeshStandardMaterial({color:0x243b43,roughness:.22,met
 const frameMat=new THREE.MeshStandardMaterial({color:0xd9cbb4,roughness:.9});
 const balconyMat=new THREE.MeshStandardMaterial({color:0x786f63,roughness:.85});
 const doorMat=new THREE.MeshStandardMaterial({color:0x60432f,roughness:.9});
+const parapetMat=new THREE.MeshStandardMaterial({color:0xb8a991,roughness:1});
 const doorInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,2.2,.16),doorMat,5000);
 const parapetInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.48,.25),parapetMat,12000);
 doorInstances.count=0;parapetInstances.count=0;scene.add(doorInstances,parapetInstances);
-const parapetMat=new THREE.MeshStandardMaterial({color:0xb8a991,roughness:1});
 const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,55000);
 const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,55000);
 const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,12000);
