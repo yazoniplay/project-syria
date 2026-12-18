@@ -1,6 +1,10 @@
 name: Build real Damascus city dataset
 
 on:
+  push:
+    paths:
+      - ".github/workflows/build-damascus-city.yml"
+      - "Tools/GeoPipeline/**"
   workflow_dispatch:
     inputs:
       include_dem:
@@ -83,7 +87,7 @@ jobs:
           PY
 
       - name: Download broad terrain elevation baseline
-        if: inputs.include_dem
+        if: github.event_name != 'workflow_dispatch' || inputs.include_dem
         continue-on-error: true
         run: |
           syria-geo fetch-copdem \
