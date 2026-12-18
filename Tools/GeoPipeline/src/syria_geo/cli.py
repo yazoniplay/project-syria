@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .dem import tile_elevation_raster
 from .copernicus import fetch_copernicus_dem
+from .geofabrik import fetch_geofabrik_syria
 from .osm import fetch_osm_geojson
 from .projection import DEFAULT_CANDIDATES, evaluate_projection
 from .tiler import split_geojson
@@ -56,6 +57,12 @@ def build_parser() -> argparse.ArgumentParser:
     dem.add_argument("--origin-x", type=float, default=0.0)
     dem.add_argument("--origin-y", type=float, default=0.0)
     dem.add_argument("--resampling", choices=["nearest", "bilinear", "cubic"], default="bilinear")
+
+    geofabrik = subparsers.add_parser(
+        "fetch-geofabrik", help="download the public Syria OpenStreetMap PBF extract"
+    )
+    geofabrik.add_argument("--output", required=True, type=Path, help="output PBF path")
+    geofabrik.add_argument("--timeout-seconds", type=int, default=180)
 
     osm = subparsers.add_parser(
         "fetch-osm",
@@ -124,6 +131,12 @@ def main() -> None:
             resampling=args.resampling,
         )
         print(f"Created {manifest['tile_count']} elevation tiles in {args.output}")
+    elif args.command == "fetch-geofabrik":
+        manifest = fetch_geofabrik_syria(args.output, timeout_seconds=args.timeout_seconds)
+        print(
+            f"Downloaded {manifest['size_bytes']} bytes of Syria OSM data to {args.output}. "
+            f"SHA-256: {manifest['sha256']}. Attribution: {manifest['attribution']}"
+        )
     elif args.command == "fetch-osm":
         try:
             bbox = tuple(float(value.strip()) for value in args.bbox.split(","))
