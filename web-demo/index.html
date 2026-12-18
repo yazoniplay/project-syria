@@ -771,6 +771,10 @@ function buildDamasceneMonument(){
     seam.position.set(0,y,.84);monument.add(seam);
   }
 
+  // Place the landmark at its mapped real-world footprint, not at the scene origin.
+  // OSM artwork point: 36.2774382 E, 33.5131962 N (Umayyad Square).
+  const landmark=toLocal(33.5131962,36.2774382);
+  monument.position.set(landmark.x,0,landmark.z);
   // No oversized circular podium: the two concrete feet meet the square paving directly.
   scene.add(monument);
 }
