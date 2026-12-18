@@ -17,8 +17,10 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 ## Phase 1 — Geographic proof of concept
 
 - [ ] Select a small test area around Damascus.
-- [ ] Import licensed elevation data.
-- [ ] Import OSM roads, buildings and place data.
+- [ ] Acquire and validate licensed elevation data.
+- [ ] Run the OSM test-area adapter and validate coverage.
+- [ ] Import OSM roads, buildings and place data into the same selected metric CRS.
+- [x] Implement deterministic metric DEM raster tiling (source-data validation and actual Damascus run remain outstanding).
 - [ ] Convert coordinates to metric game space.
 - [ ] Generate a terrain tile and neighbouring tiles.
 - [ ] Verify real-world distances and elevations.
