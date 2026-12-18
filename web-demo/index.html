@@ -64,11 +64,26 @@ function addWindow(x,y,z,angle,w=1.05,h=1.15){
   _dummy.position.set(x,y,z);_dummy.rotation.set(0,angle,0);_dummy.scale.set(w,h,1);_dummy.updateMatrix();
   windowInstances.setMatrixAt(windowInstances.count++,_dummy.matrix);
 }
+// Building outlines arrive as Polygons, MultiPolygons, closed LineStrings and, where the
+// 1 km tile clip cut a building, as GeometryCollections of LineStrings. A clipped outline
+// is closed with a straight edge along the cut, which sits on the tile boundary.
+function closeRing(line){
+  if(!Array.isArray(line)||line.length<3)return null;
+  const a=line[0],b=line[line.length-1];
+  return a[0]===b[0]&&a[1]===b[1]?line:[...line,a];
+}
+function buildingRings(g){
+  switch(g?.type){
+    case 'Polygon':return g.coordinates?.[0]?[g.coordinates[0]]:[];
+    case 'MultiPolygon':return g.coordinates.map(poly=>poly?.[0]).filter(Boolean);
+    case 'LineString':{const r=closeRing(g.coordinates);return r?[r]:[]}
+    case 'MultiLineString':return g.coordinates.map(closeRing).filter(Boolean);
+    case 'GeometryCollection':return g.geometries.flatMap(buildingRings);
+    default:return [];
+  }
+}
 function addBuildingFeature(feature){
-  const g=feature.geometry;
-  let rings=[];
-  if(g?.type==='Polygon')rings=[g.coordinates?.[0]||[]];
-  else if(g?.type==='MultiPolygon')rings=g.coordinates.map(poly=>poly?.[0]||[]);
+  const rings=buildingRings(feature.geometry);
   for(const ring of rings){
     if(!Array.isArray(ring)||ring.length<4)continue;
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
