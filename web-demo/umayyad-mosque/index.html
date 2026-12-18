@@ -79,8 +79,8 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
   // the courtyard stays north and the prayer hall stays south.
   if(axis>Math.PI/2)axis-=Math.PI;if(axis< -Math.PI/2)axis+=Math.PI;
   const ca=Math.cos(axis),sa=Math.sin(axis);
-  const xs=ring.map(p=>p[0]),norths=ring.map(p=>p[1]);
-  const centerX=(Math.min(...xs)+Math.max(...xs))/2;
+  const ringXs=ring.map(p=>p[0]),norths=ring.map(p=>p[1]);
+  const centerX=(Math.min(...ringXs)+Math.max(...ringXs))/2;
   const centerZ=-(Math.min(...norths)+Math.max(...norths))/2;
   const wallShape=shapeFrom(ring),innerPoly=polys(inner.geometry)[0];
   if(innerPoly?.[0])wallShape.holes.push(shapeFrom(innerPoly[0]));
