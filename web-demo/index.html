@@ -22,7 +22,7 @@
 <div id="top"><div class="panel"><div class="brand">PROJECT SYRIA</div><div class="sub">DAMASCUS · 1 KM FIELD TEST</div></div><div class="panel status" id="status">Loading packaged Damascus map…</div></div>
 <div id="cross"></div><div id="hint">Loading the offline map tile…</div>
 <div id="controls"><div id="stick"></div></div><div id="look"></div>
-<div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · simplified terrain · prototype build</div>
+<div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · procedural details · prototype build</div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
@@ -30,21 +30,45 @@ const scene=new THREE.Scene();scene.background=new THREE.Color(0x9db7c2);scene.f
 const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,1500);camera.position.set(0,2.1,0);
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;host.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xe6f4ff,0x776b5a,2.0));const sun=new THREE.DirectionalLight(0xffedcf,2.1);sun.position.set(-180,300,120);scene.add(sun);
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,1000),new THREE.MeshStandardMaterial({color:0x9b9b80,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.12;scene.add(ground);
-const grid=new THREE.GridHelper(1000,20,0x727d6b,0x87917b);grid.position.y=-.1;scene.add(grid);
+const groundGeo=new THREE.PlaneGeometry(1000,1000,100,100);
+groundGeo.rotateX(-Math.PI/2);
+const gp=groundGeo.attributes.position, groundColors=[];
+for(let i=0;i<gp.count;i++){
+  const x=gp.getX(i),z=gp.getZ(i);
+  const n=Math.sin(x*.018)*.55+Math.cos(z*.014)*.42+Math.sin((x+z)*.009)*.35;
+  gp.setY(i,-.8+n*1.25);
+  const c=new THREE.Color().setRGB(.58+n*.018,.57+n*.016,.45+n*.012);
+  groundColors.push(c.r,c.g,c.b);
+}
+groundGeo.setAttribute('color',new THREE.Float32BufferAttribute(groundColors,3));
+const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));scene.add(ground);
 const origin={lat:33.522522,lon:36.292057};const bounds={south:33.51789995,west:36.28681884,north:33.52714481,east:36.29729454};
 const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
 const roadMat=new THREE.MeshStandardMaterial({color:0x44484a,roughness:1});
-const buildingMats=[0xc9bca5,0xb7aa96,0xd4c9b5,0xaaa18f,0xd8d0bf].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:1}));
+const buildingMats=[0xc9bca5,0xb7aa96,0xd4c9b5,0xaaa18f,0xd8d0bf].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.92}));
+const windowMat=new THREE.MeshStandardMaterial({color:0x344a50,roughness:.28,metalness:.18});
+const balconyMat=new THREE.MeshStandardMaterial({color:0x8c8172,roughness:.8});
+const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,55000);
+const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.7,.12,.8),balconyMat,12000);
+windowInstances.count=0;balconyInstances.count=0;scene.add(windowInstances,balconyInstances);
+const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x477f91,roughness:.35,metalness:.08})};
+const trunkInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.13,.2,2.1,5),new THREE.MeshStandardMaterial({color:0x65503a,roughness:1}),12000);
+const crownInstances=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:0x526d43,roughness:1}),12000);
+trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInstances);
+const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0;
 const widthByType={motorway:12,trunk:10,primary:9,secondary:7,tertiary:6,residential:5,unclassified:4.5,service:3.5,footway:1.6,path:1.4};
 let roadCount=0,buildingCount=0;
 function addRoad(points,width){if(points.length<2)return;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;let nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,.035,points[i].z+nz,points[i].x-nx,.035,points[i].z-nz);if(i<points.length-1){let n=i*2;idx.push(n,n+1,n+2,n+1,n+3,n+2)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();scene.add(new THREE.Mesh(g,roadMat));roadCount++}
+function addWindow(x,y,z,angle,w=1.05,h=1.15){
+  if(windowInstances.count>=windowInstances.instanceMatrix.count)return;
+  _dummy.position.set(x,y,z);_dummy.rotation.set(0,angle,0);_dummy.scale.set(w,h,1);_dummy.updateMatrix();
+  windowInstances.setMatrixAt(windowInstances.count++,_dummy.matrix);
+}
 function addBuildingFeature(feature){
   const g=feature.geometry;
   let rings=[];
-  if(g?.type==='Polygon') rings=[g.coordinates?.[0]||[]];
-  else if(g?.type==='LineString'&&g.coordinates?.length>3&&JSON.stringify(g.coordinates[0])===JSON.stringify(g.coordinates[g.coordinates.length-1])) rings=[g.coordinates];
-  else if(g?.type==='MultiPolygon') rings=g.coordinates.map(poly=>poly?.[0]||[]);
+  if(g?.type==='Polygon')rings=[g.coordinates?.[0]||[]];
+  else if(g?.type==='MultiPolygon')rings=g.coordinates.map(poly=>poly?.[0]||[]);
   for(const ring of rings){
     if(!Array.isArray(ring)||ring.length<4)continue;
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
@@ -57,11 +81,66 @@ function addBuildingFeature(feature){
     const tags=feature.properties||{};
     const rawH=parseFloat(String(tags.height||'').replace('m',''));
     const levels=parseFloat(tags['building:levels']||'');
-    const height=Math.min(60,Math.max(3,Number.isFinite(rawH)&&rawH>0?rawH:levels>0?levels*3:8));
+    const floors=Math.max(1,Math.min(12,Number.isFinite(levels)&&levels>0?Math.round(levels):Math.round((rawH||8)/3)));
+    const height=Math.min(60,Math.max(3,Number.isFinite(rawH)&&rawH>0?rawH:floors*3));
+    const wall=buildingMats[buildingCount%buildingMats.length];
     const geo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
     geo.rotateX(-Math.PI/2);geo.translate(center.x,0,center.z);geo.computeVertexNormals();
-    scene.add(new THREE.Mesh(geo,buildingMats[buildingCount%buildingMats.length]));buildingCount++;
+    scene.add(new THREE.Mesh(geo,wall));buildingCount++;
+    // Procedural facade details: restrained windows and occasional shallow balconies.
+    let perimeter=0;
+    for(let i=0;i<pts.length-1;i++){
+      const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+      if(len<3)continue;
+      perimeter+=len;
+      const angle=Math.atan2(-dz,dx),steps=Math.min(5,Math.max(1,Math.floor(len/4.2)));
+      const nx=-dz/(len||1),nz=dx/(len||1);
+      for(let floor=0;floor<floors;floor++){
+        const wy=1.25+floor*3;
+        if(wy>height-1)continue;
+        for(let j=0;j<steps;j++){
+          const t=(j+.5)/steps,wx=a.x+dx*t+nx*.09,wz=a.z+dz*t+nz*.09;
+          addWindow(wx,wy,wz,angle,Math.min(1.05,len/steps*.42),1.15);
+          if(floor===0&&j===0&&len>8&&balconyInstances.count<balconyInstances.instanceMatrix.count){
+            _dummy.position.set(wx,wy-.62,wz);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();
+            balconyInstances.setMatrixAt(balconyInstances.count++,_dummy.matrix);
+          }
+        }
+      }
+    }
   }
+}
+function addLandPolygon(feature,kind){
+  const g=feature.geometry;
+  const polygons=g?.type==='Polygon'?[g.coordinates]:g?.type==='MultiPolygon'?g.coordinates:[];
+  for(const poly of polygons){
+    const ring=poly?.[0];if(!ring||ring.length<4)continue;
+    const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
+    const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
+    const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),landMaterials[kind]||landMaterials.residential);
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=-.035;scene.add(mesh);greenCount++;
+    if(kind==='park'||kind==='garden')plantParkTrees(pts,kind==='park'?12:5);
+  }
+}
+function pointInPoly(x,z,pts){let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if(((a.z>z)!==(b.z>z))&&(x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x))inside=!inside;}return inside;}
+function addTree(x,z,scale=1){
+  if(treeCount>=trunkInstances.instanceMatrix.count)return;
+  _dummy.position.set(x,1.05*scale,z);_dummy.rotation.set(0,0,0);_dummy.scale.set(scale,scale,scale);_dummy.updateMatrix();trunkInstances.setMatrixAt(trunkInstances.count++,_dummy.matrix);
+  _dummy.position.set(x,2.35*scale,z);_dummy.rotation.set(0,Math.sin(x+z)*.5,0);_dummy.scale.set(1.25*scale,1.55*scale,1.25*scale);_dummy.updateMatrix();crownInstances.setMatrixAt(crownInstances.count++,_dummy.matrix);treeCount++;
+}
+function plantParkTrees(pts,wanted){
+  const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z));
+  let placed=0,seed=Math.abs(Math.floor(minX*13+minZ*7))+1;
+  for(let tries=0;tries<wanted*12&&placed<wanted;tries++){
+    seed=(seed*1664525+1013904223)>>>0;const rx=seed/4294967296;
+    seed=(seed*1664525+1013904223)>>>0;const rz=seed/4294967296;
+    const x=minX+rx*(maxX-minX),z=minZ+rz*(maxZ-minZ);
+    if(pointInPoly(x,z,pts)){addTree(x,z,.8+rx*.45);placed++;}
+  }
+}
+function addWaterway(feature){
+  const g=feature.geometry,lines=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
+  for(const line of lines){const pts=line.map(([lon,lat])=>toLocal(lat,lon));addRoad(pts,feature.properties?.waterway==='river'?5:2);roadCount++;}
 }
 function addRoadFeature(feature){
   const g=feature.geometry,tag=feature.properties?.highway;
@@ -77,10 +156,22 @@ async function load(){
     if(!res.ok)throw Error('Map file returned HTTP '+res.status);
     const data=await res.json();
     if(!Array.isArray(data.features))throw Error('Packaged map file is invalid');
-    for(const feature of data.features){
-      if(feature.properties?.building)addBuildingFeature(feature);
-      else if(feature.properties?.highway)addRoadFeature(feature);
+    // Draw land cover first, then buildings and roads.
+    for(const f of data.features){
+      const p=f.properties||{};
+      if(p.leisure==='park'||p.leisure==='garden'||p.landuse==='village_green')addLandPolygon(f,'park');
+      else if(p.landuse==='residential')addLandPolygon(f,'residential');
+      else if(p.natural==='water'||p.waterway==='river')addLandPolygon(f,'water');
     }
+    for(const f of data.features){
+      const p=f.properties||{},g=f.geometry;
+      if(p.building)addBuildingFeature(f);
+      else if(p.highway)addRoadFeature(f);
+      else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
+      else if(p.natural==='water'||p.waterway==='river')addWaterway(f);
+    }
+    windowInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;
+    trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
     if(!buildingCount&&!roadCount)throw Error('The packaged tile contains no supported roads or buildings');
     status.textContent=buildingCount.toLocaleString()+' buildings · '+roadCount.toLocaleString()+' roads';
     hint.textContent='Tap and drag to explore';
