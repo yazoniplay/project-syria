@@ -58,7 +58,7 @@ trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInst
 const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0;
 const widthByType={motorway:12,trunk:10,primary:9,secondary:7,tertiary:6,residential:5,unclassified:4.5,service:3.5,footway:1.6,path:1.4};
 let roadCount=0,buildingCount=0;
-function addRoad(points,width){if(points.length<2)return;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;let nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,.035,points[i].z+nz,points[i].x-nx,.035,points[i].z-nz);if(i<points.length-1){let n=i*2;idx.push(n,n+1,n+2,n+1,n+3,n+2)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();scene.add(new THREE.Mesh(g,roadMat));roadCount++}
+function addRoad(points,width){if(points.length<2)return;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;let nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,.035,points[i].z+nz,points[i].x-nx,.035,points[i].z-nz);if(i<points.length-1){let n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();scene.add(new THREE.Mesh(g,roadMat));roadCount++}
 function addWindow(x,y,z,angle,w=1.05,h=1.15){
   if(windowInstances.count>=windowInstances.instanceMatrix.count)return;
   _dummy.position.set(x,y,z);_dummy.rotation.set(0,angle,0);_dummy.scale.set(w,h,1);_dummy.updateMatrix();
@@ -143,7 +143,7 @@ function addWaterway(feature){
   for(const line of lines){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));if(pts.length<2)continue;
     const verts=[],idx=[],width=feature.properties?.waterway==='river'?5:2;
-    for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(pts[i].x+nx,.018,pts[i].z+nz,pts[i].x-nx,.018,pts[i].z-nz);if(i<pts.length-1){const n=i*2;idx.push(n,n+1,n+2,n+1,n+3,n+2)}}
+    for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(pts[i].x+nx,.018,pts[i].z+nz,pts[i].x-nx,.018,pts[i].z-nz);if(i<pts.length-1){const n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();scene.add(new THREE.Mesh(geo,landMaterials.water));roadCount++;
   }
 }
