@@ -190,6 +190,42 @@ def test_fetch_writes_geojson_and_provenance_without_live_network(monkeypatch, t
     assert captured["timeout"] == 90
 
 
+
+def test_overpass_uses_fallback_endpoint_after_primary_502(monkeypatch, tmp_path: Path):
+    import json
+    import urllib.error
+    import syria_geo.osm as osm
+
+    calls = []
+
+    class FakeResponse:
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def read(self):
+            return json.dumps({"elements": []}).encode()
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(request.full_url, 502, "Bad Gateway", None, None)
+        return FakeResponse()
+
+    monkeypatch.setattr(osm.urllib.request, "urlopen", fake_urlopen)
+    result = fetch_osm_geojson(
+        (33.50, 36.25, 33.55, 36.30),
+        tmp_path / "fallback.geojson",
+        endpoint="https://primary.example/api/interpreter",
+        fallback_endpoints=("https://fallback.example/api/interpreter",),
+        retries=0,
+    )
+    assert calls == [
+        "https://primary.example/api/interpreter",
+        "https://fallback.example/api/interpreter",
+    ]
+    assert result["endpoint"] == "https://fallback.example/api/interpreter"
+    assert result["endpoints_attempted"] == calls
+
+
 def test_invalid_timeout_and_retry_count_are_rejected(tmp_path: Path):
     with pytest.raises(ValueError):
         fetch_osm_geojson((33.5, 36.2, 33.6, 36.3), tmp_path / "out.geojson",
