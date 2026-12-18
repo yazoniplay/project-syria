@@ -37,6 +37,22 @@ syria-geo tile \
 
 The target CRS is deliberately not hard-coded yet. Syria crosses UTM zone boundaries, so the project must evaluate a country-wide coordinate strategy and quantify its distance/scale distortion before selecting one.
 
+## Projection screening
+
+Before choosing the project's working CRS, evaluate candidate projections against a WGS84 country-boundary GeoJSON:
+
+```bash
+syria-geo projection-check \
+  --boundary ./input/syria-boundary.geojson \
+  --grid-step-deg 0.1 \
+  --test-distance-m 1000 \
+  --output ./build/projection-report.json
+```
+
+The default candidates are Transverse Mercator, Lambert Azimuthal Equal Area and Lambert Conformal Conic, centered near Syria. Custom candidates can be supplied with repeated `--candidate NAME=CRS` arguments. The report compares projected cardinal offsets with equal-length WGS84 geodesic offsets and ranks candidates by 95th-percentile absolute scale error.
+
+This is a screening tool, not automatic CRS approval. Use an authoritative boundary, denser sampling and independent checks before pinning the coordinate system.
+
 ## Output
 
 ```text
