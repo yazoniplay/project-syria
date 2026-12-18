@@ -209,9 +209,11 @@ tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);tankBody.castShadow
 const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;const treePlacements=[],shrubPlacements=[],gardenFlowerPlacements=[];
 const widthByType={motorway:17,motorway_link:12,trunk:14,trunk_link:10,primary:11,primary_link:8,secondary:9,secondary_link:7,tertiary:7,tertiary_link:6,residential:5.4,living_street:4.6,unclassified:4.6,service:3.5,footway:2.1,pedestrian:3.0,steps:1.8,cycleway:2.3,path:1.6};
 let roadCount=0,buildingCount=0;
-const seenBuildingFootprints=new Set(),landmarkBuildingBounds=[],acceptedBuildingBounds=[];
-function footprintOverlapRatio(a,b){const w=Math.max(0,Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX)),d=Math.max(0,Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ));return (w*d)/Math.max(1,Math.min(a.area,b.area));}
-function reserveLandmarkFootprint(p,minX,maxX,minZ,maxZ){landmarkBuildingBounds.push({minX:p.x+minX,maxX:p.x+maxX,minZ:p.z+minZ,maxZ:p.z+maxZ,area:(maxX-minX)*(maxZ-minZ)});}
+const seenBuildingFootprints=new Set(),landmarkBuildingFootprintKeys=new Set();
+function buildingFootprintKey(pts){
+  const open=pts.length>1&&Math.hypot(pts[0].x-pts.at(-1).x,pts[0].z-pts.at(-1).z)<.05?pts.slice(0,-1):pts;
+  return open.length+':'+open.map(p=>Math.round(p.x*4)+','+Math.round(p.z*4)).sort().join(';');
+}
 function ribbonGeometry(points,width,y){
   if(points.length<2)return null;
   const verts=[],uvs=[],idx=[];let distance=0;
@@ -330,15 +332,13 @@ function addBuildingFeature(feature){
     if(!Array.isArray(ring)||ring.length<4)continue;
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
-    const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z));
-    const bounds={minX,maxX,minZ,maxZ,area:Math.max(1,(maxX-minX)*(maxZ-minZ))};
-    if(landmarkBuildingBounds.some(b=>footprintOverlapRatio(bounds,b)>.28))continue;
-    if(acceptedBuildingBounds.some(b=>footprintOverlapRatio(bounds,b)>.76))continue;
     const radius=Math.max(...pts.map(p=>Math.hypot(p.x-center.x,p.z-center.z)));
-    if(radius<1||radius>100)continue;
-    const footprintKey=[Math.round(center.x/1.5),Math.round(center.z/1.5),Math.round(radius/1.5)].join(':');
-    if(seenBuildingFootprints.has(footprintKey))continue;
-    seenBuildingFootprints.add(footprintKey);acceptedBuildingBounds.push(bounds);
+    if(radius<1||radius>300)continue;
+    const footprintKey=buildingFootprintKey(pts);
+    // Suppress only the exact mapped footprint represented by a custom landmark,
+    // or an exact duplicate polygon/outer-way pair. Nearby buildings stay intact.
+    if(landmarkBuildingFootprintKeys.has(footprintKey)||seenBuildingFootprints.has(footprintKey))continue;
+    seenBuildingFootprints.add(footprintKey);
     const shape=new THREE.Shape();
     pts.forEach((p,i)=>{const x=p.x-center.x,y=-(p.z-center.z);i?shape.lineTo(x,y):shape.moveTo(x,y)});
     shape.closePath();
@@ -459,14 +459,24 @@ function addLandmarkBuildings(data){
       }
       const area=Math.abs(twice*.5);if(area<=bestArea||Math.abs(twice)<1e-6)continue;
       const center={x:cx/(3*twice),z:cz/(3*twice)};
-      const xs=pts.map(p=>p.x),zs=pts.map(p=>p.z);
-      bestArea=area;best={feature,pts,center,area,bounds:{
+      let longest=0,angle=0;
+      for(let i=0;i<pts.length-1;i++){
+        const dx=pts[i+1].x-pts[i].x,dz=pts[i+1].z-pts[i].z,len=Math.hypot(dx,dz);
+        if(len>longest){longest=len;angle=Math.atan2(-dz,dx);}
+      }
+      const cos=Math.cos(angle),sin=Math.sin(angle);
+      const localPts=pts.map(p=>{
+        const dx=p.x-center.x,dz=p.z-center.z;
+        return{x:cos*dx-sin*dz,z:sin*dx+cos*dz};
+      });
+      const xs=localPts.map(p=>p.x),zs=localPts.map(p=>p.z);
+      bestArea=area;best={feature,pts,localPts,center,angle,area,bounds:{
         minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),area
       }};
     }
     return best;
   };
-  const mappedFootprints=(data?.features||[]).filter(f=>f.properties?.building).map(localRing).filter(Boolean);
+  const mappedFootprints=(data?.features||[]).filter(f=>f.properties?.building&&['Polygon','MultiPolygon'].includes(f.geometry?.type)).map(localRing).filter(Boolean);
   const findFootprint=(lat,lon,minArea,preferred)=>{
     const target=toLocal(lat,lon);
     const candidates=mappedFootprints.filter(fp=>fp.area>=minArea&&(!preferred||preferred(fp.feature.properties||{})));
@@ -474,13 +484,12 @@ function addLandmarkBuildings(data){
     return candidates[0]||null;
   };
   const reserve=(fp)=>{
-    if(!fp)return;
-    landmarkBuildingBounds.push({...fp.bounds});
+    if(fp)landmarkBuildingFootprintKeys.add(buildingFootprintKey(fp.pts));
   };
   const addFootprintBase=(root,fp,height,material)=>{
     const shape=new THREE.Shape();
-    fp.pts.forEach((p,i)=>{
-      const x=p.x-fp.center.x,y=-(p.z-fp.center.z);
+    fp.localPts.forEach((p,i)=>{
+      const x=p.x,y=-p.z;
       if(i)shape.lineTo(x,y);else shape.moveTo(x,y);
     });
     shape.closePath();
@@ -489,7 +498,8 @@ function addLandmarkBuildings(data){
     const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
   };
   const place=(fp)=>{
-    const root=new THREE.Group();root.position.set(fp.center.x,0,fp.center.z);scene.add(root);
+    const root=new THREE.Group();
+    root.position.set(fp.center.x,0,fp.center.z);root.rotation.y=fp.angle;scene.add(root);
     reserve(fp);
     return {root,w:fp.bounds.maxX-fp.bounds.minX,d:fp.bounds.maxZ-fp.bounds.minZ};
   };
@@ -502,35 +512,93 @@ function addLandmarkBuildings(data){
       box(root,.12,height+.25,.24,metal,x+width/2+.08,y,z);
     }
   };
+  const addPointedArch=(root,x,bottomY,z,width,height,depth=.22)=>{
+    box(root,width*.76,height*.72,depth,glass,x,bottomY+height*.36,z+.035);
+    box(root,.24,height*.61,depth*1.35,paleStone,x-width*.43,bottomY+height*.305,z);
+    box(root,.24,height*.61,depth*1.35,paleStone,x+width*.43,bottomY+height*.305,z);
+    box(root,width,.22,depth*1.35,paleStone,x,bottomY+.11,z);
+    const points=[
+      new THREE.Vector3(x-width*.43,bottomY+height*.59,z),
+      new THREE.Vector3(x-width*.43,bottomY+height*.79,z),
+      new THREE.Vector3(x-width*.29,bottomY+height*.98,z),
+      new THREE.Vector3(x,bottomY+height*1.10,z),
+      new THREE.Vector3(x+width*.29,bottomY+height*.98,z),
+      new THREE.Vector3(x+width*.43,bottomY+height*.79,z),
+      new THREE.Vector3(x+width*.43,bottomY+height*.59,z)
+    ];
+    const curve=new THREE.CatmullRomCurve3(points);
+    const arch=new THREE.Mesh(new THREE.TubeGeometry(curve,28,.16,7,false),paleStone);
+    arch.castShadow=true;root.add(arch);
+  };
+  const addDiamondLattice=(root,centerX,y,z,count,spacing)=>{
+    for(let i=0;i<count;i++){
+      const x=centerX-(count-1)*spacing/2+i*spacing;
+      for(let row=0;row<2;row++){
+        const diamond=box(root,.42,.42,.13,paleStone,x,y+row*.58,z);
+        diamond.rotation.z=Math.PI/4;
+      }
+    }
+  };
 
-  // Damascus Opera House / Dar al-Assad: build against its actual mapped footprint.
+  // Damascus Opera House / Dar al-Assad: its actual mapped footprint,
+  // broad white-stone wings, monumental square auditorium volume and pointed arches.
   {
-    const fp=findFootprint(33.5123812,36.2784335,5000);
+    const fp=findFootprint(33.51222,36.27861,5000);
     if(fp){
       const {root:g,w,d}=place(fp);
-      addFootprintBase(g,fp,2.8,concrete);
-      box(g,w*.88,5.2,d*.82,stone,0,5.4,0);
-      // The large, pale auditorium volume rises above the lower public foyer.
-      box(g,w*.48,31,d*.62,stone,-w*.16,21.8,-d*.025);
-      box(g,w*.33,12,d*.52,paleStone,w*.25,9.3,d*.10);
-      box(g,w*.26,5.5,d*.38,paleStone,-w*.12,38.2,-d*.045);
-      // Long glazed foyer and repeated vertical stone fins.
-      box(g,w*.78,4.4,.42,glass,0,5.5,d*.414);
-      facadeWindows(g,{count:22,width:2.1,height:2.15,y:5.4,z:d*.422,spacing:w*.031,material:glass});
-      for(let i=0;i<17;i++){
-        const x=-w*.37+i*w*.046;
-        box(g,.42,5.1,.55,paleStone,x,5.45,d*.43);
+      addFootprintBase(g,fp,2.4,concrete);
+
+      // Long lower cultural centre follows the full mapped complex footprint.
+      box(g,w*.92,7.8,d*.82,stone,0,6.2,-d*.015);
+      box(g,w*.86,.62,d*.78,paleStone,0,10.15,-d*.015);
+      box(g,w*.9,.42,d*.82,concrete,0,2.85,-d*.015);
+
+      // The distinctive tall, unadorned auditorium block rises behind the lower wings.
+      box(g,w*.39,34,d*.43,paleStone,-w*.13,24.2,-d*.075);
+      box(g,w*.35,1.15,d*.39,stone,-w*.13,41.8,-d*.075);
+      box(g,w*.27,5.8,d*.31,stone,-w*.13,45.1,-d*.075);
+      // Narrow vertical service windows keep the tower mostly solid, as in the photos.
+      for(let i=0;i<5;i++){
+        const x=-w*.29+i*w*.08;
+        box(g,1.05,9,.22,glass,x,22.5,d*.147);
+        box(g,1.05,9,.22,glass,x,22.5,-d*.293);
       }
-      // A recessed upper slot breaks up the auditorium's large stone mass.
-      box(g,w*.5,1.1,.3,darkStone,-w*.16,22.5,d*.287);
-      box(g,w*.23,8,.35,glass,w*.255,8,d*.36);
-      for(let i=0;i<5;i++)box(g,w*.34,.38,1.7,paleStone,-w*.04,.35,d*.49+i*1.9);
-      for(const x of [-w*.34,0,w*.34])addUplight(g,x,.8,d*.40);
-      addUplight(g,-w*.34,.8,-d*.34);addUplight(g,w*.34,.8,-d*.34);
-      addSign(g,'DAMASCUS OPERA HOUSE',0,8.4,d*.424,w*.45);
+
+      // Lower front auditorium foyer: repeated pointed-arch openings, stone piers and
+      // an upper row of smaller arched windows on a pale geometric façade.
+      const front=d*.407;
+      for(let i=0;i<7;i++){
+        const x=-w*.36+i*w*.12;
+        addPointedArch(g,x,3.0,front,4.2,5.4,.28);
+        box(g,.42,7.8,.65,paleStone,x-w*.06,6.4,front+.16);
+      }
+      for(let i=0;i<9;i++){
+        const x=-w*.38+i*w*.095;
+        addPointedArch(g,x,8.2,front,2.8,3.5,.20);
+      }
+      addDiamondLattice(g,0,11.35,front+.02,25,1.65);
+      box(g,w*.88,.44,.55,paleStone,0,13.5,front+.1);
+      box(g,w*.8,.5,.5,concrete,0,1.2,front+.08);
+
+      // Lower side wing has its own recessed windows and shallow projecting roof.
+      box(g,w*.29,8.5,d*.31,paleStone,w*.29,6.55,-d*.12);
+      for(let i=0;i<4;i++){
+        const z=-d*.24+i*d*.13;
+        addPointedArch(g,w*.435,3.2,z,2.45,4.1,.19);
+      }
+      box(g,w*.32,.7,d*.34,stone,w*.29,10.9,-d*.12);
+
+      // A broad entrance stair and paved forecourt lead to the arched public façade.
+      for(let i=0;i<7;i++){
+        box(g,w*.5,.22,1.55-i*.11,paleStone,0,.33+i*.22,front+1.4+i*1.35);
+      }
+      box(g,w*.16,1.8,.24,metal,0,3.1,front+.43);
+      for(const x of [-w*.37,-w*.12,w*.13,w*.37]){
+        addUplight(g,x,.8,front+.35);
+      }
+      addUplight(g,-w*.28,.8,-d*.36);addUplight(g,w*.28,.8,-d*.36);
     }
   }
-
   // National Library: stacked, cantilevered stone masses and a recessed dark band.
   {
     const fp=findFootprint(33.51508,36.27764,2500);
@@ -1205,11 +1273,16 @@ async function load(){
       else if(p.natural==='scrub'||p.natural==='wood'||p.natural==='heath')addLandPolygon(f,'grass');
       else if(p.natural==='water'||p.waterway==='river')addLandPolygon(f,'water');
     }
+    const buildingFeatures=data.features.filter(f=>f.properties?.building);
+    const rankBuildingGeometry=f=>f.geometry?.type==='MultiPolygon'?0:f.geometry?.type==='Polygon'?1:f.geometry?.type==='LineString'?2:f.geometry?.type==='MultiLineString'?3:4;
+    buildingFeatures.sort((a,b)=>rankBuildingGeometry(a)-rankBuildingGeometry(b));
+    for(const feature of buildingFeatures)addBuildingFeature(feature);
+
     const fountainPoints=[];
     for(const f of data.features){
       const p=f.properties||{},g=f.geometry;
-      if(p.building)addBuildingFeature(f);
-      else if(p.highway==='street_lamp'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addStreetLamp(q.x,q.z,0);}
+      if(p.building)continue;
+      if(p.highway==='street_lamp'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addStreetLamp(q.x,q.z,0);}
       else if(p.highway&&p.highway!=='traffic_signals'&&p.highway!=='bus_stop'&&p.highway!=='speed_camera')addRoadFeature(f);
       else if(p.amenity==='fountain'&&g?.type==='Point'){const [lon,lat]=g.coordinates;fountainPoints.push(toLocal(lat,lon));}
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
