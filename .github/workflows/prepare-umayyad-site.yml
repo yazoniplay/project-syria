@@ -1,0 +1,129 @@
+name: Prepare Umayyad Mosque site dataset
+on:
+  push:
+    paths:
+      - ".github/workflows/prepare-umayyad-site.yml"
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: prepare-umayyad-site
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download the successful Damascus source-data artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: damascus-city-source-data
+          repository: yazoniplay/project-syria
+          run-id: 50332207492
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: /tmp/damascus-source
+      - name: Prepare local-metre landmark dataset
+        run: |
+          python -m pip install --quiet shapely pyproj
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          from pyproj import Transformer
+          from shapely.geometry import box, mapping, shape
+          from shapely.ops import transform as transform_geometry
+
+          source = Path("/tmp/damascus-source/damascus-city.geojson")
+          data = json.loads(source.read_text(encoding="utf-8"))
+          mosque = next(f for f in data["features"] if f.get("id") == "a630511954")
+          project = Transformer.from_crs("EPSG:4326", "EPSG:32637", always_xy=True).transform
+          inverse = Transformer.from_crs("EPSG:32637", "EPSG:4326", always_xy=True).transform
+          mosque_projected = transform_geometry(project, shape(mosque["geometry"]))
+          ox, oy = mosque_projected.centroid.x, mosque_projected.centroid.y
+          clip = box(ox - 325, oy - 275, ox + 325, oy + 275)
+          local_transform = lambda x, y, z=None: (x - ox, y - oy) if z is None else (x - ox, y - oy, z)
+
+          features = []
+          counts = Counter()
+          for feature in data["features"]:
+              geometry = feature.get("geometry")
+              if not geometry:
+                  continue
+              try:
+                  projected = transform_geometry(project, shape(geometry))
+              except Exception:
+                  continue
+              if not projected.intersects(clip):
+                  continue
+              local = transform_geometry(local_transform, projected)
+              props = dict(feature.get("properties") or {})
+              props["_source_id"] = feature.get("id")
+              features.append({
+                  "type": "Feature",
+                  "id": feature.get("id"),
+                  "properties": props,
+                  "geometry": mapping(local),
+              })
+              if "building" in props or "building:part" in props:
+                  counts["buildings"] += 1
+              if "highway" in props:
+                  counts["roads_and_paths"] += 1
+              if props.get("tower:type") == "minaret":
+                  counts["minaret_points"] += 1
+
+          inner = transform_geometry(local_transform, mosque_projected.buffer(-3.2, join_style="mitre"))
+          features.append({
+              "type": "Feature",
+              "id": "site:mosque-wall-inner",
+              "properties": {
+                  "site_role": "mosque_wall_inner",
+                  "source": "3.2m inward offset of mapped mosque area; derived visualization geometry",
+              },
+              "geometry": mapping(inner),
+          })
+
+          out = {
+              "type": "FeatureCollection",
+              "name": "Umayyad Mosque 1:1 site context",
+              "crs": {"type": "name", "properties": {"name": "LOCAL_METRES_FROM_EPSG32637_ORIGIN"}},
+              "properties": {
+                  "source": "Geofabrik Syria OpenStreetMap PBF extract",
+                  "source_license": "Open Database License (ODbL) 1.0",
+                  "attribution": "© OpenStreetMap contributors",
+                  "source_run": "50332207492",
+                  "projection": "EPSG:32637",
+                  "origin_epsg32637_m": [ox, oy],
+                  "origin_wgs84": list(inverse(ox, oy)),
+                  "context_bounds_local_m": [-325, -275, 325, 275],
+                  "mosque_osm_area_id": "a630511954",
+                  "mosque_osm_way_id": "w315255977",
+                  "mosque_dimensions_from_osm_m": [
+                      mosque_projected.bounds[2] - mosque_projected.bounds[0],
+                      mosque_projected.bounds[3] - mosque_projected.bounds[1],
+                  ],
+                  "mosque_minimum_rotated_rectangle_m": [
+                      mosque_projected.minimum_rotated_rectangle.length,
+                      mosque_projected.minimum_rotated_rectangle.width,
+                  ],
+                  "feature_counts": dict(counts),
+                  "note": "Mapped OSM geometry is not a complete architectural survey. Unmapped heights and facade details remain unverified.",
+              },
+              "features": features,
+          }
+          output = Path("web-demo/umayyad-mosque/data/site.geojson")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+          print(json.dumps(out["properties"], ensure_ascii=False, indent=2))
+          print(f"Prepared {len(features)} features ({output.stat().st_size:,} bytes)")
+          PY
+      - name: Commit prepared landmark dataset
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web-demo/umayyad-mosque/data/site.geojson
+          git commit -m "data: add projected Umayyad Mosque site geometry" || exit 0
+          git push origin HEAD:main
