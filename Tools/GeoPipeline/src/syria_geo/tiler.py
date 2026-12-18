@@ -160,11 +160,22 @@ def split_geojson(
                 # Point features on a grid edge belong to exactly one tile:
                 # the cell selected by floor-based indexing (right/top side).
                 if source_dimension == 0:
-                    representative = clipped.representative_point()
-                    owner_x = math.floor((representative.x - origin_x) / tile_size_m)
-                    owner_y = math.floor((representative.y - origin_y) / tile_size_m)
-                    if (tile_x, tile_y) != (owner_x, owner_y):
+                    points = list(clipped.geoms) if hasattr(clipped, "geoms") else [clipped]
+                    owned_points = [
+                        point
+                        for point in points
+                        if (
+                            math.floor((point.x - origin_x) / tile_size_m),
+                            math.floor((point.y - origin_y) / tile_size_m),
+                        ) == (tile_x, tile_y)
+                    ]
+                    if not owned_points:
                         continue
+                    clipped = (
+                        owned_points[0]
+                        if len(owned_points) == 1
+                        else GeometryCollection(owned_points)
+                    )
 
                 geographic = transform_geometry(to_wgs84.transform, clipped)
                 tile_features[(tile_x, tile_y)].append(
