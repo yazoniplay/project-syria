@@ -2,15 +2,15 @@
 
 The roadmap is milestone-based. Do not expand geographic coverage until the current milestone passes its acceptance tests.
 
-## Phase 0 — Foundations (current)
+## Phase 0 — Foundations
 
 - [x] Define 1:1 full-country vision and PC/mobile target.
 - [x] Define initial chunk-streaming requirements.
 - [x] Establish data licensing and provenance rules.
 - [ ] Choose and pin Unreal Engine version.
-- [ ] Choose the working CRS and vertical datum.
-- [x] Add an initial offline GeoJSON-to-metric-tile preparation tool and automated tests.
-- [x] Add a projection-distortion screening command with candidate CRS comparisons.
+- [ ] Choose the working CRS and vertical datum for country-wide processing.
+- [x] Add an offline GeoJSON-to-metric-tile preparation tool and automated tests.
+- [x] Add projection-distortion screening with candidate CRS comparisons.
 - [x] Add bounded Copernicus GLO-30/GLO-90 acquisition with SHA-256 and license manifests.
 - [x] Add public Geofabrik Syria PBF acquisition with streaming download and provenance.
 - [x] Add OSM multipolygon assembly and inner-ring tests.
@@ -19,22 +19,23 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 
 ## Phase 1 — Geographic proof of concept
 
-- [ ] Select a small test area around Damascus.
-- [x] Acquire a real Copernicus GLO-90 tile for the Damascus test area (raster metadata inspected; terrain accuracy validation remains outstanding).
-- [ ] Complete the live Geofabrik Syria PBF → Damascus extract → GeoJSON → 1 km tile smoke test (GitHub Actions workflow is running).
+- [x] Select a small test area around Damascus.
+- [x] Acquire a real Copernicus GLO-90 tile for the Damascus test area (metadata inspected; terrain accuracy validation remains outstanding).
+- [x] Complete the live Geofabrik Syria PBF → Damascus extract → GeoJSON → 1 km vector-tile smoke test (32,507 OSM features; 172 tiles).
 - [ ] Validate OSM coverage and geometry in the selected test area.
-- [ ] Import OSM roads, buildings and place data into the same selected metric CRS.
-- [x] Implement deterministic metric DEM raster tiling (actual projected Damascus terrain tiles remain outstanding).
-- [ ] Convert coordinates to metric game space.
-- [ ] Generate a terrain tile and neighbouring tiles.
-- [ ] Verify real-world distances and elevations.
-- [ ] Document source attribution and dataset manifests.
+- [x] Project OSM roads, buildings and place data into the local metric tile grid.
+- [x] Implement deterministic metric DEM raster tiling (terrain tiles generated; elevation validation remains outstanding).
+- [x] Add Unreal-compatible R16 heightmap export with shared vertical-range metadata and nodata rejection.
+- [ ] Convert coordinates to metric game space in Unreal.
+- [ ] Import a terrain tile and neighbouring tiles into Unreal.
+- [ ] Verify real-world distances, elevations, orientation and tile edges in-engine.
+- [x] Preserve source attribution and dataset provenance in acquisition manifests.
 
 **Exit criteria:** a measured, correctly located test area with no unexplained scale or coordinate errors.
 
 ## Phase 2 — Seamless streaming prototype
 
-- [ ] Implement deterministic tile IDs and manifests.
+- [ ] Implement deterministic tile IDs and manifests in the runtime.
 - [ ] Load and unload prepared tiles asynchronously.
 - [ ] Add predictive loading based on player velocity.
 - [ ] Add terrain and building LOD tiers.
@@ -74,4 +75,4 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 
 ## Scope rule
 
-The country-scale geography is the foundation. Detailed city art and gameplay must not compromise the 1:1 coordinate system or the ability to stream the complete world.
+Country-scale geography is the foundation. Detailed city art and gameplay must not compromise the 1:1 coordinate system or the ability to stream the complete world.
