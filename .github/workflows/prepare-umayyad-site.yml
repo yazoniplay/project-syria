@@ -104,12 +104,7 @@ jobs:
                   "mosque_dimensions_from_osm_m": [
                       mosque_projected.bounds[2] - mosque_projected.bounds[0],
                       mosque_projected.bounds[3] - mosque_projected.bounds[1],
-                  ],
-                  "mosque_minimum_rotated_rectangle_m": [
-                      mosque_projected.minimum_rotated_rectangle.length,
-                      mosque_projected.minimum_rotated_rectangle.width,
-                  ],
-                  "feature_counts": dict(counts),
+                  ],                  "feature_counts": dict(counts),
                   "note": "Mapped OSM geometry is not a complete architectural survey. Unmapped heights and facade details remain unverified.",
               },
               "features": features,
