@@ -33,7 +33,7 @@ const host=document.querySelector('#view'),status=document.querySelector('#statu
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xc6bca9,260,1250);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,1800);
-camera.position.set(-18,2.1,8);
+camera.position.set(-15,2.1,7);
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));
 renderer.setSize(innerWidth,innerHeight);
@@ -47,17 +47,25 @@ host.appendChild(renderer.domElement);
 const skyCanvas=document.createElement('canvas');skyCanvas.width=512;skyCanvas.height=256;
 const skyCtx=skyCanvas.getContext('2d');
 const skyGradient=skyCtx.createLinearGradient(0,0,0,256);
-skyGradient.addColorStop(0,'#4d789f');skyGradient.addColorStop(.42,'#91b3c5');skyGradient.addColorStop(.78,'#d4c7b0');skyGradient.addColorStop(1,'#e6c6a0');
+skyGradient.addColorStop(0,'#77838e');skyGradient.addColorStop(.38,'#a5adb3');skyGradient.addColorStop(.76,'#c7c6c0');skyGradient.addColorStop(1,'#d6cbb9');
 skyCtx.fillStyle=skyGradient;skyCtx.fillRect(0,0,512,256);
-const sunGlow=skyCtx.createRadialGradient(350,183,2,350,183,90);
-sunGlow.addColorStop(0,'rgba(255,235,195,.62)');sunGlow.addColorStop(.32,'rgba(255,220,170,.22)');sunGlow.addColorStop(1,'rgba(255,220,170,0)');
-skyCtx.fillStyle=sunGlow;skyCtx.fillRect(250,80,200,176);
+// Soft overcast cloud layers, painted as overlapping translucent cloud banks.
+let cloudSeed=7319;
+for(let i=0;i<54;i++){
+  cloudSeed=(cloudSeed*1664525+1013904223)>>>0;const cx=(cloudSeed/4294967296)*620-54;
+  cloudSeed=(cloudSeed*1664525+1013904223)>>>0;const cy=28+(cloudSeed/4294967296)*150;
+  cloudSeed=(cloudSeed*1664525+1013904223)>>>0;const rx=32+(cloudSeed/4294967296)*82;
+  cloudSeed=(cloudSeed*1664525+1013904223)>>>0;const ry=9+(cloudSeed/4294967296)*25;
+  const cloud=skyCtx.createRadialGradient(cx,cy,2,cx,cy,rx);
+  cloud.addColorStop(0,'rgba(244,244,240,.25)');cloud.addColorStop(.5,'rgba(238,239,237,.12)');cloud.addColorStop(1,'rgba(224,226,228,0)');
+  skyCtx.fillStyle=cloud;skyCtx.save();skyCtx.translate(cx,cy);skyCtx.scale(1,ry/rx);skyCtx.translate(-cx,-cy);skyCtx.fillRect(cx-rx,cy-rx,rx*2,rx*2);skyCtx.restore();
+}
 const skyTexture=new THREE.CanvasTexture(skyCanvas);
 skyTexture.colorSpace=THREE.SRGBColorSpace;
 skyTexture.mapping=THREE.EquirectangularReflectionMapping;
 scene.background=skyTexture;
-const hemi=new THREE.HemisphereLight(0xdcecff,0x77614a,1.55);scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xffdfba,3.25);
+const hemi=new THREE.HemisphereLight(0xe4e9ed,0x827a6d,1.8);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0dc,1.35);
 sun.position.set(-115,175,85);sun.castShadow=true;
 sun.shadow.mapSize.set(1024,1024);
 sun.shadow.camera.left=-180;sun.shadow.camera.right=180;
@@ -65,7 +73,7 @@ sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
 sun.shadow.camera.near=.5;sun.shadow.camera.far=650;
 sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
-const fill=new THREE.DirectionalLight(0xb9d8ef,.48);fill.position.set(90,65,-110);scene.add(fill);
+const fill=new THREE.DirectionalLight(0xd5e1e9,.72);fill.position.set(90,65,-110);scene.add(fill);
 const groundGeo=new THREE.PlaneGeometry(1000,1000,100,100);
 groundGeo.rotateX(-Math.PI/2);
 const gp=groundGeo.attributes.position, groundColors=[];
@@ -277,10 +285,14 @@ function plantParkTrees(pts,wanted){
   }
 }
 function addWaterway(feature){
+  const tags=feature.properties||{};
+  // Barada River segments tagged as tunnel/culvert or negative layer are below grade.
+  // Drawing them on the surface creates the impossible bright-blue stripes seen at Umayyad Square.
+  if(tags.tunnel==='yes'||tags.tunnel==='culvert'||Number(tags.layer||0)<0)return;
   const g=feature.geometry,lines=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
   for(const line of lines){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));if(pts.length<2)continue;
-    const verts=[],idx=[],width=feature.properties?.waterway==='river'?5:2;
+    const verts=[],idx=[],width=feature.properties?.waterway==='river'?2.8:1.2;
     for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(pts[i].x+nx,.018,pts[i].z+nz,pts[i].x-nx,.018,pts[i].z-nz);if(i<pts.length-1){const n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();waterBatches.push(geo);roadCount++;
   }
@@ -300,70 +312,117 @@ function addRoadFeature(feature){
 }
 function buildDamasceneMonument(){
   const g=new THREE.Group();
-  // Face the mosaic toward the player's approach from the west/south-west.
   g.rotation.y=-1.16;
-  const concrete=new THREE.MeshStandardMaterial({color:0xbdb6a8,roughness:.88,side:THREE.DoubleSide});
-  const edge=new THREE.MeshStandardMaterial({color:0xe0d8c8,roughness:.82,side:THREE.DoubleSide});
-  const dark=new THREE.MeshStandardMaterial({color:0x252b2c,roughness:.68,side:THREE.DoubleSide});
 
-  // Two sculptural concrete arms sweep up and outward around the mosaic.
-  function support(points,r){
-    const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(p[0],p[1],p[2])));
-    const m=new THREE.Mesh(new THREE.TubeGeometry(curve,64,r,12,false),concrete);
-    m.castShadow=true;m.receiveShadow=true;g.add(m);
+  // Concrete finish: subtle fine aggregate and warm grey cement.
+  const concreteCanvas=document.createElement('canvas');concreteCanvas.width=256;concreteCanvas.height=256;
+  const cc=concreteCanvas.getContext('2d');cc.fillStyle='#b9b4a9';cc.fillRect(0,0,256,256);
+  let seed=8127;
+  for(let i=0;i<13000;i++){
+    seed=(seed*1664525+1013904223)>>>0;const x=seed&255;
+    seed=(seed*1664525+1013904223)>>>0;const y=seed&255;
+    const alpha=.025+((seed>>>8)&31)/1000;
+    cc.fillStyle=(seed&1)?`rgba(255,250,238,${alpha})`:`rgba(55,51,45,${alpha})`;
+    cc.fillRect(x,y,1+(seed&2),1+(seed&1));
   }
-  support([[0,.25,.0],[-.65,1.8,.12],[-2.2,3.8,.22],[-4.5,6.2,.22],[-7.3,8.2,.12],[-8.1,9.1,0]],.48);
-  support([[0,.25,-.0],[.65,1.8,-.12],[2.2,3.8,-.22],[4.5,6.2,-.22],[7.3,8.2,-.12],[8.1,9.1,0]],.48);
+  const concreteTex=new THREE.CanvasTexture(concreteCanvas);
+  concreteTex.wrapS=concreteTex.wrapT=THREE.RepeatWrapping;concreteTex.repeat.set(2,3);
+  const concrete=new THREE.MeshStandardMaterial({color:0xffffff,map:concreteTex,roughness:.92,side:THREE.DoubleSide});
+  const edge=new THREE.MeshStandardMaterial({color:0xd3cbbd,roughness:.86,side:THREE.DoubleSide});
 
-  // The distinctive tall, thin, tapering blade rising above the mosaic.
+  // The real structure uses broad, swept concrete fins—not round support poles.
+  function supportFin(side){
+    const sh=new THREE.Shape();
+    const p=(x,y)=>[side*x,y];
+    const m=p(0,.25);sh.moveTo(m[0],m[1]);
+    let q=p(1.0,2.0);sh.bezierCurveTo(...p(.2,1.0),...q);
+    q=p(3.2,5.4);sh.bezierCurveTo(...p(1.9,3.2),...q);
+    q=p(6.5,8.7);sh.bezierCurveTo(...p(4.5,7.0),...q);
+    q=p(8.15,10.15);sh.bezierCurveTo(...p(7.5,9.35),...q);
+    q=p(8.35,10.95);sh.quadraticCurveTo(...p(8.55,10.55),...q);
+    q=p(7.25,11.65);sh.quadraticCurveTo(...p(7.85,11.75),...q);
+    q=p(4.8,9.25);sh.bezierCurveTo(...p(6.15,10.65),...q);
+    q=p(2.2,6.45);sh.bezierCurveTo(...p(3.2,7.65),...q);
+    q=p(.45,3.45);sh.bezierCurveTo(...p(1.25,5.25),...q);
+    sh.quadraticCurveTo(...p(.1,1.75),m[0],m[1]);sh.closePath();
+    const geo=new THREE.ExtrudeGeometry(sh,{depth:1.55,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.14,bevelThickness:.14,curveSegments:12});
+    geo.translate(0,0,-.775);
+    const mesh=new THREE.Mesh(geo,concrete);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
+  }
+  supportFin(-1);supportFin(1);
+
+  // Tall, tapering upper blade. Its lower shoulders curve outward into the glass sail.
   const bladeShape=new THREE.Shape();
-  bladeShape.moveTo(-.72,8.2);bladeShape.quadraticCurveTo(-.58,15,-.38,23);
-  bladeShape.lineTo(-.13,39.3);bladeShape.quadraticCurveTo(0,40.2,.13,39.3);
-  bladeShape.lineTo(.38,23);bladeShape.quadraticCurveTo(.58,15,.72,8.2);bladeShape.closePath();
-  const blade=new THREE.Mesh(new THREE.ExtrudeGeometry(bladeShape,{depth:.38,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.09,bevelThickness:.08}),edge);
-  blade.position.z=-.2;blade.castShadow=true;g.add(blade);
-  const bladeInset=new THREE.Mesh(new THREE.PlaneGeometry(.2,26),dark);
-  bladeInset.position.set(0,24,.205);g.add(bladeInset);
-  const bladeStripColors=[0x8c292b,0xd1b38c,0x293d3f,0xb64c3c,0x293d3f,0xc6a77e,0x8c292b];
-  for(let i=0;i<bladeStripColors.length;i++){
-    const strip=new THREE.Mesh(new THREE.PlaneGeometry(.16,1.8),new THREE.MeshStandardMaterial({color:bladeStripColors[i],roughness:.8,side:THREE.DoubleSide}));
-    strip.position.set(0,11.3+i*3.65,.22);g.add(strip);
+  bladeShape.moveTo(-.82,10.7);
+  bladeShape.bezierCurveTo(-.52,17.0,-.42,25.0,-.28,33.0);
+  bladeShape.quadraticCurveTo(-.18,38.2,0,40.5);
+  bladeShape.quadraticCurveTo(.18,38.2,.28,33.0);
+  bladeShape.bezierCurveTo(.42,25.0,.52,17.0,.82,10.7);
+  bladeShape.closePath();
+  const bladeGeo=new THREE.ExtrudeGeometry(bladeShape,{depth:1.55,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.16,bevelThickness:.14,curveSegments:16});
+  bladeGeo.translate(0,0,-.775);
+  const blade=new THREE.Mesh(bladeGeo,concrete);blade.castShadow=true;blade.receiveShadow=true;g.add(blade);
+
+  // Stained-glass mosaic: irregular leaded shards surrounding a large red rose medallion.
+  const mosaic=document.createElement('canvas');mosaic.width=768;mosaic.height=768;
+  const ctx=mosaic.getContext('2d');
+  ctx.fillStyle='#172327';ctx.fillRect(0,0,768,768);
+  const glassPalette=['#b52f35','#c9493b','#e2b64a','#f0d47a','#2478a8','#24638f','#20867f','#4a9b70','#e9dfc8','#8f3635'];
+  const cx=384,cy=384;
+  // Irregular triangular glass fragments arranged in curved radial bands.
+  const rings=[0,72,148,228,330,430];
+  for(let r=0;r<rings.length-1;r++){
+    const inner=rings[r],outer=rings[r+1],segments=r<2?24:32;
+    for(let n=0;n<segments;n++){
+      const angle0=(n/segments)*Math.PI*2,angle1=((n+1)/segments)*Math.PI*2;
+      const jitterA=Math.sin(n*12.7+r*4.1)*.035;
+      const jitterB=Math.cos(n*7.9+r*9.3)*.035;
+      const mid=(angle0+angle1)/2;
+      const colorIndex=(n*3+r*5+Math.floor((Math.sin(mid*3)+1)*3))%glassPalette.length;
+      const p0=[cx+Math.cos(angle0+jitterA)*inner,cy+Math.sin(angle0+jitterA)*inner];
+      const p1=[cx+Math.cos(mid+jitterB)*outer,cy+Math.sin(mid+jitterB)*outer];
+      const p2=[cx+Math.cos(angle1+jitterA)*inner,cy+Math.sin(angle1+jitterA)*inner];
+      const p3=[cx+Math.cos(angle1+jitterA)*outer,cy+Math.sin(angle1+jitterA)*outer];
+      const p4=[cx+Math.cos(angle0+jitterA)*outer,cy+Math.sin(angle0+jitterA)*outer];
+      ctx.beginPath();ctx.moveTo(...p0);ctx.lineTo(...p1);ctx.lineTo(...p3);ctx.lineTo(...p2);ctx.lineTo(...p0);
+      ctx.fillStyle=glassPalette[colorIndex];ctx.fill();
+      ctx.strokeStyle='#202a2c';ctx.lineWidth=5;ctx.stroke();
+      ctx.strokeStyle='rgba(255,232,185,.24)';ctx.lineWidth=1.2;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(...p1);ctx.lineTo(...p4);ctx.strokeStyle='#202a2c';ctx.lineWidth=3;ctx.stroke();
+    }
   }
-
-  // Diamond-shaped mosaic sail, with a red circular centre and coloured tiled border.
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
-  const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#b8aa91';ctx.fillRect(0,0,512,512);
-  const palette=['#b52e32','#e0b94f','#2478a8','#258b80','#e8d9bc','#bd563d','#355d83'];
-  for(let y=0;y<512;y+=32)for(let x=0;x<512;x+=32){
-    const n=(Math.floor(x/32)*5+Math.floor(y/32)*3)%palette.length;
-    ctx.fillStyle=palette[n];ctx.fillRect(x+1,y+1,30,30);
-    ctx.strokeStyle='rgba(247,224,177,.8)';ctx.lineWidth=2;ctx.strokeRect(x+3,y+3,26,26);
-    ctx.beginPath();ctx.moveTo(x+5,y+5);ctx.lineTo(x+27,y+27);ctx.stroke();
+  // Rose centre, layered petals and lead outlines.
+  for(let petal=0;petal<12;petal++){
+    const angle=petal*Math.PI/6;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(angle);
+    ctx.beginPath();ctx.moveTo(0,-18);ctx.bezierCurveTo(-34,-58,-68,-106,0,-139);
+    ctx.bezierCurveTo(68,-106,34,-58,0,-18);ctx.closePath();
+    ctx.fillStyle=petal%3===0?'#d85a36':petal%3===1?'#bd3035':'#e0a344';ctx.fill();
+    ctx.strokeStyle='#292d2b';ctx.lineWidth=6;ctx.stroke();ctx.restore();
   }
-  ctx.fillStyle='#a92c31';ctx.beginPath();ctx.arc(256,256,118,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#e7c56e';ctx.lineWidth=13;ctx.beginPath();ctx.arc(256,256,104,0,Math.PI*2);ctx.stroke();
-  ctx.strokeStyle='#e3bd6a';ctx.lineWidth=5;
-  for(let n=0;n<24;n++){const a=n*Math.PI/12;ctx.beginPath();ctx.moveTo(256+Math.cos(a)*110,256+Math.sin(a)*110);ctx.lineTo(256+Math.cos(a)*139,256+Math.sin(a)*139);ctx.stroke();}
-  ctx.fillStyle='#e0c47d';ctx.beginPath();ctx.arc(256,256,58,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#9f292e';ctx.beginPath();ctx.arc(256,256,43,0,Math.PI*2);ctx.fill();
-  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  ctx.beginPath();ctx.arc(cx,cy,54,0,Math.PI*2);ctx.fillStyle='#e7c36c';ctx.fill();ctx.strokeStyle='#242b2a';ctx.lineWidth=8;ctx.stroke();
+  ctx.beginPath();ctx.arc(cx,cy,35,0,Math.PI*2);ctx.fillStyle='#a92c31';ctx.fill();
+  const mosaicTexture=new THREE.CanvasTexture(mosaic);mosaicTexture.colorSpace=THREE.SRGBColorSpace;
 
-  const sailShape=new THREE.Shape();
-  sailShape.moveTo(-8.1,9.1);sailShape.quadraticCurveTo(-8.6,10.1,-7.2,11.3);
-  sailShape.lineTo(0,16.3);sailShape.lineTo(7.2,11.3);
-  sailShape.quadraticCurveTo(8.6,10.1,8.1,9.1);
-  sailShape.lineTo(0,2.2);sailShape.closePath();
-  const sail=new THREE.Mesh(new THREE.ShapeGeometry(sailShape,24),new THREE.MeshStandardMaterial({map:texture,roughness:.74,metalness:.02,side:THREE.DoubleSide}));
-  sail.position.z=.42;sail.castShadow=true;g.add(sail);
-  const outlinePts=[[-8.1,9.1,.48],[0,16.3,.48],[8.1,9.1,.48],[0,2.2,.48],[-8.1,9.1,.48]].map(p=>new THREE.Vector3(...p));
-  const outline=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outlinePts),96,.2,10,false),edge);
-  outline.castShadow=true;g.add(outline);
+  // The glass is a curved diamond panel inset between the two concrete fins.
+  const panelShape=new THREE.Shape();
+  panelShape.moveTo(-7.75,10.85);
+  panelShape.quadraticCurveTo(-8.2,11.25,-7.2,12.0);
+  panelShape.lineTo(0,17.1);panelShape.lineTo(7.2,12.0);
+  panelShape.quadraticCurveTo(8.2,11.25,7.75,10.85);
+  panelShape.quadraticCurveTo(4.0,7.0,0,2.65);
+  panelShape.quadraticCurveTo(-4.0,7.0,-7.75,10.85);
+  const panelGeo=new THREE.ShapeGeometry(panelShape,32);
+  const panel=new THREE.Mesh(panelGeo,new THREE.MeshStandardMaterial({map:mosaicTexture,roughness:.58,metalness:.02,side:THREE.DoubleSide}));
+  panel.position.z=.86;panel.castShadow=true;g.add(panel);
 
-  const foot=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.35,.65,32),concrete);
-  foot.position.y=.32;foot.castShadow=true;g.add(foot);
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(9.2,9.7,.24,64),new THREE.MeshStandardMaterial({color:0xa9a397,roughness:.96}));
-  base.position.y=.02;base.receiveShadow=true;g.add(base);
+  // Raised pale concrete perimeter around the stained glass.
+  const rimPoints=[[-7.75,10.85,.9],[0,17.1,.9],[7.2,12.0,.9],[7.75,10.85,.9],[0,2.65,.9],[-7.75,10.85,.9]].map(p=>new THREE.Vector3(...p));
+  const rim=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPoints),120,.24,10,false),edge);
+  rim.castShadow=true;g.add(rim);
+
+  const plinth=new THREE.Mesh(new THREE.CylinderGeometry(9.4,9.9,.28,64),new THREE.MeshStandardMaterial({color:0x9e9a90,roughness:.96}));
+  plinth.position.y=.02;plinth.receiveShadow=true;g.add(plinth);
   scene.add(g);
 }
 buildDamasceneMonument();
