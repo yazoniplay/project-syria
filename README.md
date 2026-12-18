@@ -26,19 +26,21 @@ The goal is a continuous open world built from properly licensed geographic data
 - `Docs/ARCHITECTURE.md` — system boundaries and coordinate strategy.
 - `Docs/CHUNK-STREAMING.md` — tile layout and seamless streaming requirements.
 - `Docs/WORLD-DATA.md` — data sources, licensing and import pipeline.
-- `Docs/UNREAL-IMPORT.md` — importing projected terrain as Unreal Landscape heightmaps.
+- `Docs/UNREAL-IMPORT.md` — exporting projected terrain as Unreal Landscape heightmaps.
+- `Docs/UNREAL-BOOTSTRAP.md` — opening the starter Unreal project and importing the first Damascus tile.
+- `ProjectSyria.uproject` — Unreal Engine 5.6 content-only starter project.
 - `Docs/ROADMAP.md` — milestones and acceptance criteria.
 - `Tools/GeoPipeline/` — Python tools for acquiring, validating and preparing geographic data.
 
 ## Current status
 
-**Phase 1 — geographic proof of concept in progress.**
+**Phase 1 — geographic proof of concept in progress.** The repository now includes a content-only Unreal Engine 5.6 starter project and a downloadable first-tile import package.
 
 The live Damascus data smoke test has successfully downloaded a Copernicus GLO-90 elevation tile, extracted 32,507 OpenStreetMap features from the public Syria extract, and generated 172 deterministic 1 km vector tiles. The generated source data and manifests are stored in a GitHub Actions artifact.
 
 The GeoPipeline now also has an Unreal Landscape R16 heightmap exporter. It resamples projected elevation tiles to valid (2^n+1) sample dimensions, requires a shared regional elevation range to avoid tile-to-tile vertical steps, and rejects unresolved nodata. Automated tests are running in GitHub Actions.
 
-This repository does **not** contain a playable Unreal world yet. Engine import, coordinate validation, terrain-edge checks and runtime streaming remain ahead.
+The first import package contains a 33×33 R16 terrain tile plus local-metre GeoJSON for 287 roads and 2,759 building-tagged features. The Unreal Editor has not been run here, so landscape import, visual alignment and road/building rendering are still unverified. There is no playable game yet.
 
 ## Non-goals for the first prototype
 
