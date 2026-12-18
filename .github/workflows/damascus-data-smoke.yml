@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/damascus-data-smoke.yml"
       - "Tools/GeoPipeline/src/syria_geo/copernicus.py"
+      - "Tools/GeoPipeline/src/syria_geo/osm.py"
       - "Tools/GeoPipeline/src/syria_geo/cli.py"
 
 jobs:
