@@ -174,7 +174,13 @@ async function loadPBRTextures(){
 }
 const fountainStoneMat=new THREE.MeshStandardMaterial({color:0x8e887d,roughness:.82});
 const fountainWaterMat=new THREE.MeshStandardMaterial({color:0x4c9eae,roughness:.24,metalness:.12,transparent:true,opacity:.88});
-const fountainJetMat=new THREE.MeshStandardMaterial({color:0x9cdae0,roughness:.18,transparent:true,opacity:.7,emissive:0x17424a,emissiveIntensity:.3});
+const fountainJetMat=new THREE.MeshStandardMaterial({color:0xb8e8ed,roughness:.16,transparent:true,opacity:.76,emissive:0x17424a,emissiveIntensity:.3});
+const waterCanvas=document.createElement('canvas');waterCanvas.width=256;waterCanvas.height=256;
+const waterCtx=waterCanvas.getContext('2d');waterCtx.fillStyle='#438b9b';waterCtx.fillRect(0,0,256,256);
+for(let i=0;i<180;i++){const x=(i*73)%256,y=(i*139)%256;waterCtx.strokeStyle=i%3?'rgba(210,244,240,.22)':'rgba(255,255,255,.32)';waterCtx.lineWidth=1+(i%2);waterCtx.beginPath();waterCtx.ellipse(x,y,5+(i%9)*2,2+(i%4),-.3,0,Math.PI*1.65);waterCtx.stroke();}
+const waterTexture=new THREE.CanvasTexture(waterCanvas);waterTexture.wrapS=waterTexture.wrapT=THREE.RepeatWrapping;waterTexture.repeat.set(2.5,2.5);waterTexture.colorSpace=THREE.SRGBColorSpace;
+fountainWaterMat.map=waterTexture;fountainWaterMat.emissive=new THREE.Color(0x06252c);fountainWaterMat.emissiveIntensity=.08;
+const animatedFountains=[],fountainNightLights=[];
 const trunkInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.22,2.3,7),new THREE.MeshStandardMaterial({color:0x65503a,roughness:1}),12000);
 const crownInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),new THREE.MeshStandardMaterial({color:0x526d43,roughness:1}),12000);
 trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInstances);trunkInstances.castShadow=true;crownInstances.castShadow=true;
@@ -485,7 +491,10 @@ function addFountains(points){
     const basin=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.22,24),fountainStoneMat);basin.position.set(c.x,.035,c.z);basin.receiveShadow=true;scene.add(basin);
     const water=new THREE.Mesh(new THREE.CircleGeometry(radius-.2,24),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(c.x,.16,c.z);scene.add(water);
     const rim=new THREE.Mesh(new THREE.TorusGeometry(radius-.12,.12,6,28),fountainStoneMat);rim.rotation.x=Math.PI/2;rim.position.set(c.x,.17,c.z);scene.add(rim);
-    for(const p of c.points){const jet=new THREE.Mesh(new THREE.CylinderGeometry(.045,.075,.52,6),fountainJetMat);jet.position.set(p.x,.49,p.z);scene.add(jet);const tip=new THREE.Mesh(new THREE.SphereGeometry(.085,7,5),fountainJetMat);tip.position.set(p.x,.78,p.z);scene.add(tip);}
+    const jets=[];
+    for(const p of c.points){const jet=new THREE.Mesh(new THREE.CylinderGeometry(.045,.075,.52,6),fountainJetMat);jet.position.set(p.x,.49,p.z);scene.add(jet);const tip=new THREE.Mesh(new THREE.SphereGeometry(.085,7,5),fountainJetMat);tip.position.set(p.x,.78,p.z);scene.add(tip);jets.push({jet,tip,phase:jets.length*.9});}
+    animatedFountains.push({water,jets,phase:animatedFountains.length*.7});
+    if(fountainNightLights.length<8){const glow=new THREE.PointLight(0x75d9f0,0,34,2);glow.position.set(c.x,3.2,c.z);scene.add(glow);fountainNightLights.push(glow);}
   }
   return clusters.length;
 }
@@ -848,13 +857,13 @@ async function load(){
   }
 }
 await load();
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.16:2.0;hemi.intensity=enabled?.34:1.25;fill.intensity=enabled?.12:.38;scene.background=enabled?new THREE.Color(0x101a2a):skyTexture;renderer.toneMappingExposure=enabled?.88:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.15:0;lampGlowMat.emissiveIntensity=enabled?2.2:0;for(const light of nightLights)light.intensity=enabled?2.0:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.16:2.0;hemi.intensity=enabled?.34:1.25;fill.intensity=enabled?.12:.38;scene.background=enabled?new THREE.Color(0x101a2a):skyTexture;scene.fog.color.setHex(enabled?0x111a28:0xc6bca9);renderer.toneMappingExposure=enabled?.88:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.15:0;lampGlowMat.emissiveIntensity=enabled?2.2:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.62:.08;fountainJetMat.emissiveIntensity=enabled?1.05:.3;for(const light of nightLights)light.intensity=enabled?2.0:0;for(const light of fountainNightLights)light.intensity=enabled?12:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0};camera.rotation.set(pitch,yaw,0,'YXZ');function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}
 renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>drag=null);
 const lookArea=document.querySelector('#look');lookArea.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};lookArea.setPointerCapture(e.pointerId)});lookArea.addEventListener('pointermove',e=>{if(drag){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});lookArea.addEventListener('pointerup',()=>drag=null);lookArea.addEventListener('pointercancel',()=>drag=null);
 const pad=document.querySelector('#controls'),stick=document.querySelector('#stick');let padRect;pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padRect=pad.getBoundingClientRect();moveStick(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))moveStick(e)});function moveStick(e){const cx=padRect.left+padRect.width/2,cy=padRect.top+padRect.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=42,k=Math.min(1,max/(len||1));joy={x:dx*k/max,y:dy*k/max};stick.style.transform='translate('+dx*k+'px,'+dy*k+'px)'}function resetPad(){joy={x:0,y:0};stick.style.transform='translate(0,0)'}pad.addEventListener('pointerup',resetPad);pad.addEventListener('pointercancel',resetPad);
-const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y;const s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;const dir=new THREE.Vector3(s,0,-f);if(dir.lengthSq()>1)dir.normalize();dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,dt*34);camera.position.x=THREE.MathUtils.clamp(camera.position.x,-680,680);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-600,600);camera.position.y=2.1;renderer.render(scene,camera)}tick();
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}}const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y;const s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;const dir=new THREE.Vector3(s,0,-f);if(dir.lengthSq()>1)dir.normalize();dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,dt*34);camera.position.x=THREE.MathUtils.clamp(camera.position.x,-680,680);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-600,600);camera.position.y=2.1;renderer.render(scene,camera)}tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
 </script></body></html>
