@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from pyproj import CRS, Transformer
-from shapely.geometry import box, mapping, shape
+from shapely import get_dimensions
+from shapely.geometry import GeometryCollection, box, mapping, shape
 from shapely.ops import transform as transform_geometry
 
 
@@ -48,6 +49,45 @@ def _tile_name(x: int, y: int) -> str:
     return f"x{x:+06d}_y{y:+06d}"
 
 
+def _keep_source_dimension(geometry: Any, dimension: int) -> Any:
+    """Remove lower-dimensional boundary contacts created by polygon clipping.
+
+    A road that only touches a neighbouring tile at one corner must not become
+    a point feature in that tile. Keep only fragments with the source geometry's
+    topological dimension.
+    """
+    if geometry.is_empty:
+        return GeometryCollection()
+
+    if geometry.geom_type == "GeometryCollection":
+        parts = [
+            part
+            for child in geometry.geoms
+            if (part := _keep_source_dimension(child, dimension)) is not None
+            and not part.is_empty
+        ]
+        if not parts:
+            return GeometryCollection()
+        if len(parts) == 1:
+            return parts[0]
+        return GeometryCollection(parts)
+
+    if geometry.geom_type.startswith("Multi"):
+        parts = [
+            part
+            for child in geometry.geoms
+            if (part := _keep_source_dimension(child, dimension)) is not None
+            and not part.is_empty
+        ]
+        if not parts:
+            return GeometryCollection()
+        if len(parts) == 1:
+            return parts[0]
+        return GeometryCollection(parts)
+
+    return geometry if get_dimensions(geometry) == dimension else GeometryCollection()
+
+
 def split_geojson(
     input_path: Path,
     output_dir: Path,
@@ -64,6 +104,15 @@ def split_geojson(
 
     source = CRS.from_user_input(source_crs)
     target = CRS.from_user_input(target_crs)
+    if not target.is_projected:
+        raise ValueError("target_crs must be a projected CRS with metre units")
+    if not target.axis_info or any(
+        axis.unit_conversion_factor is None
+        or not math.isclose(axis.unit_conversion_factor, 1.0, rel_tol=0, abs_tol=1e-12)
+        for axis in target.axis_info[:2]
+    ):
+        raise ValueError("target_crs must use metres on both horizontal axes")
+
     wgs84 = CRS.from_epsg(4326)
     to_target = Transformer.from_crs(source, target, always_xy=True)
     to_wgs84 = Transformer.from_crs(target, wgs84, always_xy=True)
@@ -86,6 +135,7 @@ def split_geojson(
         if projected.is_empty:
             continue
 
+        source_dimension = get_dimensions(projected)
         min_x, min_y, max_x, max_y = projected.bounds
         min_tile_x = math.floor((min_x - origin_x) / tile_size_m)
         max_tile_x = math.floor((max_x - origin_x) / tile_size_m)
@@ -103,8 +153,18 @@ def split_geojson(
                 bottom = origin_y + tile_y * tile_size_m
                 top = bottom + tile_size_m
                 clipped = projected.intersection(box(left, bottom, right, top))
+                clipped = _keep_source_dimension(clipped, source_dimension)
                 if clipped.is_empty:
                     continue
+
+                # Point features on a grid edge belong to exactly one tile:
+                # the cell selected by floor-based indexing (right/top side).
+                if source_dimension == 0:
+                    representative = clipped.representative_point()
+                    owner_x = math.floor((representative.x - origin_x) / tile_size_m)
+                    owner_y = math.floor((representative.y - origin_y) / tile_size_m)
+                    if (tile_x, tile_y) != (owner_x, owner_y):
+                        continue
 
                 geographic = transform_geometry(to_wgs84.transform, clipped)
                 tile_features[(tile_x, tile_y)].append(
