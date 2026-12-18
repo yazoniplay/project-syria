@@ -25,19 +25,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Redeploy the corrected Umayyad Square landmark and closer spawn (fresh Pages artifact).
-      - name: Validate browser JavaScript syntax
+      - name: Validate every browser page JavaScript module
         run: |
           python - <<'PY'
           import re
           from pathlib import Path
 
-          html = Path("web-demo/index.html").read_text(encoding="utf-8")
-          match = re.search(r'<script type="module">\s*(.*?)\s*</script>', html, re.S)
-          if not match:
-              raise SystemExit("Module script was not found in web-demo/index.html")
-          Path("/tmp/project-syria-demo.mjs").write_text(match.group(1), encoding="utf-8")
+          pages = sorted(Path("web-demo").rglob("*.html"))
+          if not pages:
+              raise SystemExit("No browser pages found")
+          count = 0
+          for page in pages:
+              html = page.read_text(encoding="utf-8")
+              for index, match in enumerate(re.finditer(r'<script type="module">\s*(.*?)\s*</script>', html, re.S)):
+                  target = Path("/tmp") / f"project-syria-{count}.mjs"
+                  target.write_text(match.group(1), encoding="utf-8")
+                  count += 1
+          if count == 0:
+              raise SystemExit("No module scripts found")
+          print(f"Validating {count} JavaScript modules across {len(pages)} HTML pages")
           PY
-          node --check /tmp/project-syria-demo.mjs
+          for file in /tmp/project-syria-*.mjs; do node --check "$file"; done
       - name: Set up Python for the one-time Umayyad Square map build
         if: ${{ !hashFiles('web-demo/data/umayyad-square.geojson') }}
         uses: actions/setup-python@v5
