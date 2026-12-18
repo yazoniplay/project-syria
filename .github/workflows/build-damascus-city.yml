@@ -1,0 +1,105 @@
+name: Build real Damascus city dataset
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_dem:
+        description: Download Copernicus GLO-90 elevation data too
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: damascus-city-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Osmium and Python
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y osmium-tool
+          python -m pip install --upgrade pip
+          python -m pip install -e "./Tools/GeoPipeline[dem]"
+
+      - name: Download authoritative regional OSM extract
+        run: |
+          mkdir -p build/damascus-city/source build/damascus-city/output
+          syria-geo fetch-geofabrik --output build/damascus-city/source/syria-latest.osm.pbf
+
+      - name: Extract the wider Damascus urban area
+        run: |
+          osmium extract \
+            --strategy=smart \
+            --bbox 36.20,33.45,36.34,33.59 \
+            build/damascus-city/source/syria-latest.osm.pbf \
+            --output build/damascus-city/source/damascus.osm.pbf
+          osmium export \
+            --add-unique-id=type_id \
+            build/damascus-city/source/damascus.osm.pbf \
+            --output build/damascus-city/output/damascus-city.geojson \
+            --overwrite
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          path = Path("build/damascus-city/output/damascus-city.geojson")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          features = data.get("features", [])
+          counts = Counter()
+          for feature in features:
+              tags = feature.get("properties") or {}
+              if "building" in tags or "building:part" in tags:
+                  counts["buildings"] += 1
+              if "highway" in tags:
+                  counts["highways_and_roads"] += 1
+              if "landuse" in tags or "leisure" in tags or "natural" in tags:
+                  counts["landcover_and_nature"] += 1
+              if "waterway" in tags or tags.get("natural") == "water":
+                  counts["water_features"] += 1
+          report = {
+              "source": "Geofabrik Syria OpenStreetMap PBF extract",
+              "region_bbox_wgs84_west_south_east_north": [36.20, 33.45, 36.34, 33.59],
+              "tile_size_m": 1000,
+              "feature_count": len(features),
+              "feature_categories": dict(counts),
+              "attribution": "© OpenStreetMap contributors",
+              "license": "Open Database License (ODbL) 1.0",
+              "note": "This is a city-region source extract, not a claim that every real-world feature is mapped."
+          }
+          Path("build/damascus-city/output/dataset-manifest.json").write_text(
+              json.dumps(report, indent=2) + "\\n", encoding="utf-8"
+          )
+          print(json.dumps(report, indent=2))
+          PY
+
+      - name: Download broad terrain elevation baseline
+        if: inputs.include_dem
+        continue-on-error: true
+        run: |
+          syria-geo fetch-copdem \
+            --bbox "33.45,36.20,33.59,36.34" \
+            --resolution-m 90 \
+            --max-tiles 4 \
+            --output build/damascus-city/output/copernicus-glo90
+
+      - name: Remove temporary source extracts
+        if: always()
+        run: rm -rf build/damascus-city/source
+
+      - name: Upload city dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: damascus-city-source-data
+          path: build/damascus-city/output/
+          if-no-files-found: error
+          retention-days: 30
