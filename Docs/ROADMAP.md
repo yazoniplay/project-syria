@@ -29,7 +29,7 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 - [x] Build a first-tile Unreal import package with terrain, local-metre roads and buildings.
 - [ ] Import the terrain tile into Unreal Editor and verify its dimensions, scale and vertical placement.
 - [ ] Convert coordinates to metric game space in Unreal.
-- [ ] Render road geometry as spline meshes and building footprints as meshes/instances.
+- [x] Generate first-pass road surfaces and extruded building meshes offline as Unreal-importable OBJ assets.\n- [ ] Import generated meshes in Unreal and validate orientation, terrain contact and materials.
 - [ ] Import neighbouring terrain tiles and verify real-world distances, elevations, orientation and tile edges in-engine.
 - [x] Preserve source attribution and dataset provenance in acquisition manifests.
 
