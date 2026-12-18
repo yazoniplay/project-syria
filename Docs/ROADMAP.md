@@ -10,6 +10,7 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 - [ ] Choose and pin Unreal Engine version.
 - [ ] Choose the working CRS and vertical datum.
 - [x] Add an initial offline GeoJSON-to-metric-tile preparation tool and automated tests.
+- [x] Add a projection-distortion screening command with candidate CRS comparisons.
 
 **Exit criteria:** documented engine/tool versions, coordinate strategy and a repeatable small-area import.
 
