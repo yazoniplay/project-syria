@@ -86,6 +86,74 @@ jobs:
           print(json.dumps(report, indent=2))
           PY
 
+
+      - name: Extract Umayyad Mosque and immediate Old City context
+        run: |
+          mkdir -p build/damascus-city/output/umayyad-mosque
+          osmium extract \\
+            --strategy=smart \\
+            --bbox 36.3030,33.5090,36.3110,33.5145 \\
+            build/damascus-city/source/syria-latest.osm.pbf \\
+            --output build/damascus-city/source/umayyad-area.osm.pbf
+          osmium export \\
+            --add-unique-id=type_id \\
+            build/damascus-city/source/umayyad-area.osm.pbf \\
+            --output build/damascus-city/output/umayyad-mosque/umayyad-area.geojson \\
+            --overwrite
+          syria-geo tile \\
+            --input build/damascus-city/output/umayyad-mosque/umayyad-area.geojson \\
+            --output build/damascus-city/output/umayyad-mosque/vector-tiles \\
+            --source-crs EPSG:4326 \\
+            --target-crs EPSG:32637 \\
+            --tile-size-m 1000
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          path = Path("build/damascus-city/output/umayyad-mosque/umayyad-area.geojson")
+          features = json.loads(path.read_text(encoding="utf-8")).get("features", [])
+          counts = Counter()
+          for feature in features:
+              tags = feature.get("properties") or {}
+              if "building" in tags or "building:part" in tags:
+                  counts["buildings"] += 1
+              if "highway" in tags:
+                  counts["roads_and_paths"] += 1
+              if "historic" in tags or "amenity" in tags or "tourism" in tags:
+                  counts["places_and_pois"] += 1
+              if "landuse" in tags or "leisure" in tags or "natural" in tags:
+                  counts["landcover_and_nature"] += 1
+          manifest = {
+              "landmark": "Umayyad Mosque, Damascus",
+              "anchor_wgs84": [36.30667, 33.51139],
+              "osm_way_id": 315255977,
+              "extract_bbox_west_south_east_north": [36.3030, 33.5090, 36.3110, 33.5145],
+              "tile_size_m": 1000,
+              "projected_crs": "EPSG:32637",
+              "feature_count": len(features),
+              "feature_categories": dict(counts),
+              "attribution": "© OpenStreetMap contributors",
+              "license": "Open Database License (ODbL) 1.0",
+              "accuracy_note": "OSM is a geographic source dataset, not a complete architectural survey. Unknown heights and facade details remain unverified."
+          }
+          Path("build/damascus-city/output/umayyad-mosque/landmark-manifest.json").write_text(
+              json.dumps(manifest, indent=2, ensure_ascii=False) + "\\n",
+              encoding="utf-8"
+          )
+          print(json.dumps(manifest, indent=2, ensure_ascii=False))
+          if not features:
+              raise SystemExit("No OSM features were exported for the Umayyad Mosque area")
+          PY
+
+      - name: Download Umayyad Mosque local elevation baseline
+        continue-on-error: true
+        run: |
+          syria-geo fetch-copdem \\
+            --bbox "33.5090,36.3030,33.5145,36.3110" \\
+            --resolution-m 30 \\
+            --max-tiles 4 \\
+            --output build/damascus-city/output/umayyad-mosque/copernicus-glo30
+
       - name: Download broad terrain elevation baseline
         if: github.event_name != 'workflow_dispatch' || inputs.include_dem
         continue-on-error: true
