@@ -92,7 +92,34 @@ const sidewalkMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,map
 const lanePaintMat=new THREE.MeshStandardMaterial({color:0xe6dfc9,roughness:1});
 
 const buildingPalette=['#c9b99f','#b9aa96','#d4c6ae','#aaa08e','#d8cdbb','#c4b39a','#b5a58e'];
-const buildingMats=buildingPalette.map((c,i)=>new THREE.MeshStandardMaterial({color:0xffffff,map:makeSurfaceTexture(c,100+i*71),roughness:.96}));
+function makeFacadeTexture(base,seed){
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=512;
+  const ctx=canvas.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,512);
+  let n=seed>>>0;
+  // Fine plaster grain and uneven sun-faded patches.
+  for(let i=0;i<26000;i++){
+    n=(n*1664525+1013904223)>>>0;const x=n&255;
+    n=(n*1664525+1013904223)>>>0;const y=n&511;
+    const alpha=.018+((n>>>8)&31)/950;
+    ctx.fillStyle=(n&1)?`rgba(255,248,232,${alpha})`:`rgba(65,49,35,${alpha})`;
+    ctx.fillRect(x,y,1+(n&1),1+(n&2));
+  }
+  // Subtle construction bands and rain/dust streaks, not a repeating window pattern.
+  for(let y=72;y<512;y+=72){
+    ctx.fillStyle='rgba(75,61,46,.10)';ctx.fillRect(0,y,256,2);
+    ctx.fillStyle='rgba(255,245,225,.12)';ctx.fillRect(0,y+2,256,2);
+  }
+  for(let i=0;i<42;i++){
+    n=(n*1664525+1013904223)>>>0;const x=n&255;
+    n=(n*1664525+1013904223)>>>0;const y=n&511;
+    n=(n*1664525+1013904223)>>>0;const h=18+(n&95);
+    ctx.fillStyle='rgba(74,58,43,.07)';ctx.fillRect(x,y,1+(n&3),h);
+  }
+  const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.repeat.set(1,1);tex.colorSpace=THREE.SRGBColorSpace;
+  tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;
+}
+const buildingMats=buildingPalette.map((c,i)=>new THREE.MeshStandardMaterial({color:0xffffff,map:makeFacadeTexture(c,100+i*71),roughness:.98}));
 const roofMats=buildingPalette.map((c,i)=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).multiplyScalar(.92),map:makeSurfaceTexture(c,901+i*37),roughness:1}));
 const buildingBatches=buildingMats.map(()=>[]),roadBatches=[],sidewalkBatches=[],waterBatches=[];
 const windowMat=new THREE.MeshStandardMaterial({color:0x243b43,roughness:.22,metalness:.12});
@@ -225,8 +252,11 @@ function addBuildingFeature(feature){
     const tags=feature.properties||{};
     const rawH=parseFloat(String(tags.height||'').replace('m',''));
     const levels=parseFloat(tags['building:levels']||'');
-    const floors=Math.max(1,Math.min(12,Number.isFinite(levels)&&levels>0?Math.round(levels):Math.round((rawH||8)/3)));
-    const height=Math.min(60,Math.max(3,Number.isFinite(rawH)&&rawH>0?rawH:floors*3));
+    const kind=String(tags.building||'yes');
+    const floorHeight=['industrial','hangar','warehouse'].includes(kind)?4.8:
+      ['commercial','retail','university','college','hotel'].includes(kind)?3.7:3.05;
+    const floors=Math.max(1,Math.min(16,Number.isFinite(levels)&&levels>0?Math.round(levels):Math.round((rawH||8)/floorHeight)));
+    const height=Math.min(60,Math.max(3,Number.isFinite(rawH)&&rawH>0?rawH:floors*floorHeight));
     // Rooftop water tanks are common across Damascus residential blocks.
     // Add a restrained tank to a deterministic subset of larger roofs.
     if(radius>5&&buildingCount%4===0&&tankCount<tankBody.instanceMatrix.count){
@@ -244,7 +274,7 @@ function addBuildingFeature(feature){
     // Facade windows have recessed dark glazing, pale surrounds and varied spacing.
     // (-dz,dx) points inward on a counter-clockwise ring (positive area in x/z) and outward
     // on a clockwise one, so pick the side from the ring's winding.
-    const area=pts.reduce((s,p,i)=>{const q=pts[(i+1)%pts.length];return s+p.x*q.z-q.x*p.z},0);
+    const area=pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z},0);
     const side=area>0?-1:1;
     for(let i=0;i<pts.length-1;i++){
       const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
