@@ -49,6 +49,7 @@ mat.stone.map=makeStoneTexture('#bdb098',19);mat.wall.map=makeStoneTexture('#b9a
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(720,620),mat.ground);ground.rotation.x=-Math.PI/2;ground.position.y=-.35;ground.receiveShadow=true;scene.add(ground);
 let active=scene;
 const buildingGeos=[],roofGeos=[],roadGeos=[],pathGeos=[],sidewalkGeos=[],curbGeos=[],buildingColliders=[];
+mat.building.vertexColors=true;mat.buildingRoof.vertexColors=true;
 const windowMaterial=new THREE.MeshStandardMaterial({color:0x263b40,roughness:.28,metalness:.08,emissive:0x000000});
 const frameMaterial=new THREE.MeshStandardMaterial({color:0xd8c8ae,roughness:.88});
 const balconyMaterial=new THREE.MeshStandardMaterial({color:0x756b5e,roughness:.9});
@@ -59,6 +60,8 @@ const parapetInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.48,.28),
 const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.02,1.18,.13),windowMaterial,42000);
 const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.32,1.5,.16),frameMaterial,42000);
 const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMaterial,6500);
+const tankMaterial=new THREE.MeshStandardMaterial({color:0x5d6866,roughness:.72,metalness:.18});
+const tankInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.48,.48,1.25,10),tankMaterial,900);tankInstances.count=0;scene.add(tankInstances);
 windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;
 scene.add(frameInstances,windowInstances,balconyInstances);
 const treeTrunkMaterial=new THREE.MeshStandardMaterial({color:0x66503a,roughness:1});
@@ -297,9 +300,10 @@ function addBuilding(f){
   const g=extrude(poly,1);if(!g)continue;
   const raw=parseFloat(String(p.height||'').replace(/m/gi,'')),lv=parseFloat(p['building:levels']||'');
   const h=Number.isFinite(raw)&&raw>0?Math.min(raw,45):Number.isFinite(lv)&&lv>0?Math.min(lv*3.1,45):5.5;
-  g.scale(1,h,1);buildingGeos.push(g);
-  const roof=new THREE.ShapeGeometry(shapeFrom(poly[0]));roof.rotateX(-Math.PI/2);roof.translate(0,h,0);roofGeos.push(roof);
   const ring=poly[0];if(ring.length<4)continue;
+  g.scale(1,h,1);const facadePalette=[0xc9b99d,0xbca98d,0xd1c3a9,0xb4a28a,0xd8cbb2,0xa9957c,0xc3b69f,0xb9b19f];let paintSeed=0;for(const ch of String(f.id||'building')){paintSeed=(paintSeed*31+ch.charCodeAt(0))>>>0;}const facadeColor=new THREE.Color(facadePalette[paintSeed%facadePalette.length]);const facadeColors=new Float32Array(g.attributes.position.count*3);for(let vi=0;vi<g.attributes.position.count;vi++){facadeColors[vi*3]=facadeColor.r;facadeColors[vi*3+1]=facadeColor.g;facadeColors[vi*3+2]=facadeColor.b;}g.setAttribute('color',new THREE.BufferAttribute(facadeColors,3));buildingGeos.push(g);
+  const roof=new THREE.ShapeGeometry(shapeFrom(poly[0]));roof.rotateX(-Math.PI/2);roof.translate(0,h,0);const roofColors=new Float32Array(roof.attributes.position.count*3);const roofColor=new THREE.Color([0x827c70,0x928879,0x746e64,0xa19684][paintSeed%4]);for(let vi=0;vi<roof.attributes.position.count;vi++){roofColors[vi*3]=roofColor.r;roofColors[vi*3+1]=roofColor.g;roofColors[vi*3+2]=roofColor.b;}roof.setAttribute('color',new THREE.BufferAttribute(roofColors,3));roofGeos.push(roof);
+  if(tankInstances.count<tankInstances.instanceMatrix.count&&paintSeed%3===0){const tankX=ring.reduce((sum,q)=>sum+q[0],0)/ring.length,tankZ=-ring.reduce((sum,q)=>sum+q[1],0)/ring.length;instanceDummy.position.set(tankX,h+.68,tankZ);instanceDummy.scale.set(1,1,1);instanceDummy.rotation.set(0,paintSeed%6,0);instanceDummy.updateMatrix();tankInstances.setMatrixAt(tankInstances.count++,instanceDummy.matrix);}
   const cx=ring.reduce((s,p)=>s+p[0],0)/ring.length,cy=ring.reduce((s,p)=>s+p[1],0)/ring.length;
   const minX=Math.min(...ring.map(p=>p[0])),maxX=Math.max(...ring.map(p=>p[0])),minZ=-Math.max(...ring.map(p=>p[1])),maxZ=-Math.min(...ring.map(p=>p[1]));
   buildingColliders.push({minX,maxX,minZ,maxZ});
@@ -362,7 +366,7 @@ async function load(){try{const r=await fetch('./data/site.geojson',{cache:'forc
  }
  const byId=new Map(fs.map(f=>[String(f.id),f]));const minarets=[{feature:byId.get('n12420762431'),kind:'bride'},{feature:byId.get('n12420762432'),kind:'qaitbay'},{feature:byId.get('n12420762433'),kind:'jesus'}].filter(v=>v.feature);const gates=[{feature:byId.get('n3213611699'),side:'north'},{feature:byId.get('n3213611700'),side:'east'},{feature:byId.get('n3213620936'),side:'south'},{feature:byId.get('n3213620937'),side:'west'}].filter(v=>v.feature);addMosque(mosque,inner,minarets,byId.get('n12420762435'),gates,byId.get('n12420762434'));
  for(const [geos,material] of [[buildingGeos,mat.building],[roofGeos,mat.buildingRoof],[roadGeos,new THREE.MeshStandardMaterial({map:asphaltTexture,color:0xffffff,roughness:.98})],[pathGeos,new THREE.MeshStandardMaterial({color:0x9b927f,roughness:1})],[sidewalkGeos,new THREE.MeshStandardMaterial({color:0xbab09d,roughness:1})],[curbGeos,new THREE.MeshStandardMaterial({color:0x807b71,roughness:1})]])if(geos.length){const merged=mergeGeometries(geos,false);if(merged){merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,material);mesh.castShadow=material===mat.building;mesh.receiveShadow=true;scene.add(mesh);}}
- for(const inst of [windowInstances,frameInstances,balconyInstances,doorInstances,parapetInstances,treeTrunks,...treeCrowns,shrubs,lampPoles,lampArms,lampHeads]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
+ for(const inst of [windowInstances,frameInstances,balconyInstances,doorInstances,parapetInstances,tankInstances,treeTrunks,...treeCrowns,shrubs,lampPoles,lampArms,lampHeads]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
  const meta=data.properties||{};status.textContent=fs.filter(f=>{const p=f.properties||{};return(p.building||p['building:part'])&&f.id!=='a630511954'&&f.id!=='w315255977'}).length.toLocaleString()+' mapped buildings · '+fs.filter(f=>(f.properties||{}).highway).length+' roads/paths · '+minarets.length+' minarets · mapped Treasury anchor · plan-estimated Clock and ablution pavilions · '+gates.length+' mapped gates';hint.textContent='Old Damascus loaded · joystick to move · drag right side to look · tap JUMP';setTimeout(()=>hint.style.opacity='0',4500);
  }catch(e){status.textContent='Site data failed to load';hint.textContent='Could not load site dataset: '+e.message;console.error(e);}}
 await load();
