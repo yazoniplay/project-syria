@@ -6,7 +6,7 @@
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18221f;color:#f2eee4;font-family:Inter,system-ui,Arial,sans-serif}#view{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
 #top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}.panel{background:#15201ddd;border:1px solid #ffffff20;border-radius:13px;padding:10px 12px;backdrop-filter:blur(14px);box-shadow:0 6px 24px #0005}.brand{font-weight:780;letter-spacing:.04em;font-size:13px}.sub{font-size:11px;color:#c5c1b4;margin-top:3px}.status{font-size:11px;color:#d9d4c7;text-align:right;max-width:52vw;line-height:1.45}
-#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:#fff9;pointer-events:none;text-align:center;max-width:80vw}#controls{position:fixed;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:#ffffff12;border:1px solid #ffffff35;touch-action:none}#jump{position:fixed;right:24px;bottom:calc(28px + env(safe-area-inset-bottom));width:66px;height:66px;border-radius:50%;border:1px solid #ffffff55;background:#15201ddd;color:#fff;font-weight:800;letter-spacing:.06em;touch-action:none;box-shadow:0 5px 18px #0005}#stick{position:absolute;width:50px;height:50px;left:36px;top:36px;border-radius:50%;background:#dce7dfaa;border:1px solid #fff8}#look{position:fixed;right:0;bottom:0;width:55vw;height:60vh;touch-action:none}
+#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:#fff9;pointer-events:none;text-align:center;max-width:80vw}#controls{position:fixed;z-index:6;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:#ffffff12;border:1px solid #ffffff35;touch-action:none}#jump{position:fixed;z-index:6;right:24px;bottom:calc(28px + env(safe-area-inset-bottom));width:66px;height:66px;border-radius:50%;border:1px solid #ffffff55;background:#15201ddd;color:#fff;font-weight:800;letter-spacing:.06em;touch-action:none;box-shadow:0 5px 18px #0005}#stick{position:absolute;width:50px;height:50px;left:36px;top:36px;border-radius:50%;background:#dce7dfaa;border:1px solid #fff8}#look{position:fixed;z-index:2;right:0;bottom:0;width:55vw;height:60vh;touch-action:none}
 #legend{position:fixed;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:220px;background:#15201ddd;border:1px solid #ffffff20;border-radius:12px;padding:9px 11px;font-size:10px;line-height:1.5;color:#d9d4c7;pointer-events:none}#legend b{color:#fff}#footer{position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:9px;color:#d4dfdba8;white-space:nowrap;background:#15201db8;padding:5px 8px;border-radius:7px;pointer-events:auto}#footer a{color:inherit}@media(min-width:850px){#controls,#look{display:none}#footer:after{content:' · WASD move · Shift run · Space jump · drag to look'}}
 </style>
 </head>
@@ -333,7 +333,7 @@ async function load(){try{const r=await fetch('./data/site.geojson',{cache:'forc
   const p=f.properties||{};if(f.id==='a630511954'||f.id==='w315255977'||f.id==='site:mosque-wall-inner')continue;
   if(p.highway)for(const l of lineList(f.geometry)){
    const kind=p.highway,pedestrian=['pedestrian','footway','steps','path','cycleway'].includes(kind),width=roadWidth(kind);
-   roadRibbon(l,width,pedestrian?pathGeos:roadGeos,pedestrian?.052:.045);
+   roadRibbon(l,width,pedestrian?pathGeos:roadGeos,pedestrian ? 0.052 : 0.045);
    if(!pedestrian&&['residential','unclassified','tertiary','service','living_street'].includes(kind)){
     roadRibbon(offsetLine(l,width/2+.72),1.35,sidewalkGeos,.058);
     roadRibbon(offsetLine(l,-width/2-.72),1.35,sidewalkGeos,.058);
@@ -375,7 +375,7 @@ function updateCamera(){
  camera.lookAt(cameraTarget);
 }
 updateCamera();
-const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
+const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();jumpRequested=true;}});addEventListener('keyup',e=>keys[e.code]=false);
 renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>drag=null);
 const lookArea=document.querySelector('#look');lookArea.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};lookArea.setPointerCapture(e.pointerId)});lookArea.addEventListener('pointermove',e=>{if(drag){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});lookArea.addEventListener('pointerup',()=>drag=null);lookArea.addEventListener('pointercancel',()=>drag=null);
 const jumpButton=document.querySelector('#jump');jumpButton.addEventListener('pointerdown',e=>{e.preventDefault();jumpRequested=true;jumpButton.setPointerCapture(e.pointerId);});
