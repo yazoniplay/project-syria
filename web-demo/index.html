@@ -12,7 +12,7 @@
 #controls{position:fixed;left:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:#ffffff12;border:1px solid #ffffff35;touch-action:none}
 #stick{position:absolute;width:52px;height:52px;left:39px;top:39px;border-radius:50%;background:#dcebf1aa;border:1px solid #fff8;box-shadow:0 4px 18px #0005}
 #look{position:fixed;right:0;bottom:0;width:52vw;height:58vh;touch-action:none}
-#footer{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:#d4dfe5a8;background:#101820b8;padding:6px 9px;border-radius:8px;pointer-events:none}
+#footer{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:#d4dfe5a8;background:#101820b8;padding:6px 9px;border-radius:8px;pointer-events:auto}#footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 #retry{pointer-events:auto;background:#d9edf4;color:#14212a;border:0;border-radius:9px;padding:7px 10px;font-weight:700;margin-top:8px}
 @media(min-width:800px){#controls,#look{display:none}#footer:after{content:" · WASD move · drag to look"}}
 </style>
@@ -22,7 +22,7 @@
 <div id="top"><div class="panel"><div class="brand">PROJECT SYRIA</div><div class="sub">DAMASCUS · 1 KM FIELD TEST</div></div><div class="panel status" id="status">Loading packaged Damascus map…</div></div>
 <div id="cross"></div><div id="hint">Loading the offline map tile…</div>
 <div id="controls"><div id="stick"></div></div><div id="look"></div>
-<div id="footer">OSM geometry · simplified terrain · prototype build</div>
+<div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · simplified terrain · prototype build</div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
