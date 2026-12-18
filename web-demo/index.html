@@ -48,7 +48,6 @@ renderer.toneMappingExposure=1.18;
 // The scene contains hundreds of detailed buildings and vegetation instances.
 // A full shadow-map pass for all of them is a major frame-time bottleneck.
 renderer.shadowMap.enabled=false;
-sun.castShadow=false;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 host.appendChild(renderer.domElement);
 const hemi=new THREE.HemisphereLight(0xe0edfa,0x766a59,1.25);scene.add(hemi);
