@@ -307,10 +307,13 @@ function buildDamasceneMonument(){
   for(const section of sections)for(const [sx,sz] of corners)positions.push(sx*section.hw,section.y,sz*section.hd);
   for(let r=0;r<sections.length-1;r++)for(let side=0;side<4;side++){
     const a=r*4+side,b=r*4+(side+1)%4,c=(r+1)*4+(side+1)%4,d=(r+1)*4+side;
-    indices.push(a,b,d,b,c,d);
+    // Reverse the winding so each tapered concrete face points outward.
+    indices.push(a,d,b,b,d,c);
   }
-  indices.push(0,3,2,0,2,1);
-  const last=(sections.length-1)*4;indices.push(last,last+1,last+2,last,last+2,last+3);
+  // Bottom cap points downward; top cap points upward.
+  indices.push(0,2,3,0,1,2);
+  const last=(sections.length-1)*4;
+  indices.push(last,last+3,last+2,last,last+2,last+1);
   const shell=new THREE.BufferGeometry();shell.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));shell.setIndex(indices);shell.computeVertexNormals();
   const concrete=new THREE.MeshStandardMaterial({color:0xd7cbb4,roughness:.82,metalness:.02});
   const body=new THREE.Mesh(shell,concrete);body.castShadow=true;body.receiveShadow=true;scene.add(body);
