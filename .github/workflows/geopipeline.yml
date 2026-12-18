@@ -24,6 +24,6 @@ jobs:
           cache: pip
           cache-dependency-path: Tools/GeoPipeline/pyproject.toml
       - name: Install package and test dependencies
-        run: python -m pip install -e ".[dev,dem]"
+        run: python -m pip install -e ".[dev,dem,glb]"
       - name: Run tests
         run: python -m pytest -q
