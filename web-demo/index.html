@@ -417,15 +417,19 @@ function addBuildingFeature(feature){
     }
   }
 }
-function addLandmarkBuildings(){
+function addLandmarkBuildings(data){
   const stone=new THREE.MeshStandardMaterial({color:0xd9d3c5,roughness:.82});
   const paleStone=new THREE.MeshStandardMaterial({color:0xe7e1d4,roughness:.78});
   const concrete=new THREE.MeshStandardMaterial({color:0xb8b3a8,roughness:.94});
   const darkStone=new THREE.MeshStandardMaterial({color:0x77766f,roughness:.88});
   const glass=new THREE.MeshStandardMaterial({color:0x233d48,roughness:.2,metalness:.18});
-  const litGlass=new THREE.MeshStandardMaterial({color:0x283c42,roughness:.22,emissive:0xffc77a,emissiveIntensity:0});
+  const blueGlass=new THREE.MeshStandardMaterial({color:0x16496a,roughness:.2,metalness:.22});
+  const brightGlass=new THREE.MeshStandardMaterial({color:0x397b9d,roughness:.18,metalness:.22});
   const metal=new THREE.MeshStandardMaterial({color:0x777b79,roughness:.48,metalness:.55});
-  const box=(root,w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;root.add(m);return m;};
+  const box=(root,w,h,d,mat,x,y,z)=>{
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+    mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);return mesh;
+  };
   const addSign=(root,label,x,y,z,width)=>{
     const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=128;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#ded9cc';ctx.fillRect(0,0,1024,128);
@@ -435,77 +439,190 @@ function addLandmarkBuildings(){
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,2.1),mat);mesh.position.set(x,y,z);root.add(mesh);
   };
   const addUplight=(root,x,y,z,color=0xffd49a)=>{
-    const light=new THREE.PointLight(color,0,48,1.8);light.position.set(x,y,z);light.userData.nightIntensity=2.8;root.add(light);nightLights.push(light);
+    const light=new THREE.PointLight(color,0,54,1.8);light.position.set(x,y,z);
+    light.userData.nightIntensity=3.0;root.add(light);nightLights.push(light);
+  };
+  const localRing=(feature)=>{
+    const g=feature?.geometry;if(!g)return null;
+    let rings=[];
+    if(g.type==='Polygon')rings=[g.coordinates?.[0]];
+    else if(g.type==='MultiPolygon')rings=g.coordinates.map(poly=>poly?.[0]);
+    else return null;
+    let best=null,bestArea=0;
+    for(const ring of rings){
+      if(!ring||ring.length<4)continue;
+      const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
+      let twice=0,cx=0,cz=0;
+      for(let i=0;i<pts.length;i++){
+        const a=pts[i],b=pts[(i+1)%pts.length],cross=a.x*b.z-b.x*a.z;
+        twice+=cross;cx+=(a.x+b.x)*cross;cz+=(a.z+b.z)*cross;
+      }
+      const area=Math.abs(twice*.5);if(area<=bestArea||Math.abs(twice)<1e-6)continue;
+      const center={x:cx/(3*twice),z:cz/(3*twice)};
+      const xs=pts.map(p=>p.x),zs=pts.map(p=>p.z);
+      bestArea=area;best={feature,pts,center,area,bounds:{
+        minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs),area
+      }};
+    }
+    return best;
+  };
+  const mappedFootprints=(data?.features||[]).filter(f=>f.properties?.building).map(localRing).filter(Boolean);
+  const findFootprint=(lat,lon,minArea,preferred)=>{
+    const target=toLocal(lat,lon);
+    const candidates=mappedFootprints.filter(fp=>fp.area>=minArea&&(!preferred||preferred(fp.feature.properties||{})));
+    candidates.sort((a,b)=>Math.hypot(a.center.x-target.x,a.center.z-target.z)-Math.hypot(b.center.x-target.x,b.center.z-target.z));
+    return candidates[0]||null;
+  };
+  const reserve=(fp)=>{
+    if(!fp)return;
+    landmarkBuildingBounds.push({...fp.bounds});
+  };
+  const addFootprintBase=(root,fp,height,material)=>{
+    const shape=new THREE.Shape();
+    fp.pts.forEach((p,i)=>{
+      const x=p.x-fp.center.x,y=-(p.z-fp.center.z);
+      if(i)shape.lineTo(x,y);else shape.moveTo(x,y);
+    });
+    shape.closePath();
+    const geometry=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
+    geometry.rotateX(-Math.PI/2);geometry.computeVertexNormals();
+    const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
+  };
+  const place=(fp)=>{
+    const root=new THREE.Group();root.position.set(fp.center.x,0,fp.center.z);scene.add(root);
+    reserve(fp);
+    return {root,w:fp.bounds.maxX-fp.bounds.minX,d:fp.bounds.maxZ-fp.bounds.minZ};
+  };
+  const facadeWindows=(root,{count=16,width=2.2,height=1.5,y=3.2,z=0,spacing=4.2,material=glass}={})=>{
+    const start=-(count-1)*spacing/2;
+    for(let i=0;i<count;i++){
+      const x=start+i*spacing;
+      box(root,width,height,.2,material,x,y,z);
+      box(root,.12,height+.25,.24,metal,x-width/2-.08,y,z);
+      box(root,.12,height+.25,.24,metal,x+width/2+.08,y,z);
+    }
   };
 
-  // Damascus Opera House: the OSM point is real; the massing is a careful
-  // visual reconstruction of its low, pale, cube-like marble complex.
+  // Damascus Opera House / Dar al-Assad: build against its actual mapped footprint.
   {
-    const p=toLocal(33.5123812,36.2784335);reserveLandmarkFootprint(p,-31,31,-37,25);const g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
-    box(g,62,1.1,50,concrete,0,.55,0);
-    box(g,54,15.8,42,stone,0,8.5,0);
-    box(g,38,5.2,29,paleStone,0,19,1);
-    box(g,32,11.8,.72,glass,0,8.1,-21.45);
-    box(g,36,.55,1.1,paleStone,0,14.4,-21.7);
-    for(let i=0;i<12;i++){
-      const x=-23.1+i*4.2;
-      box(g,.58,9.5,.72,paleStone,x,7.2,-22.1);
-      box(g,.9,.42,1.05,stone,x,2.5,-22.1);
-      box(g,.9,.42,1.05,stone,x,12,-22.1);
-    }
-    for(let i=0;i<4;i++)box(g,5.8,.42,2.4,paleStone,0,.7,-27-i*2.15);
-    for(let i=0;i<8;i++)box(g,.12,10,.14,metal,-15.5+i*4.4,8,-21.9);
-    box(g,18,7,8,glass,0,7.7,21.25);
-    for(let i=0;i<7;i++)box(g,.16,7,.2,metal,-8+i*2.65,7.7,21.7);
-    addSign(g,'DAMASCUS OPERA HOUSE',0,14.1,-22.05,25);
-    addUplight(g,-20,1,-22);addUplight(g,0,1,-24);addUplight(g,20,1,-22);addUplight(g,-18,1,18);addUplight(g,18,1,18);
-  }
-
-  // National Library: nine-storey civic block with a stepped annex and
-  // strong horizontal floor bands, placed at its mapped location.
-  {
-    const p=toLocal(33.51508,36.27764);reserveLandmarkFootprint(p,-55,33,-39,28);const g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
-    box(g,74,1.2,52,concrete,0,.6,0);
-    box(g,62,30.5,39,stone,0,16.45,0);
-    box(g,23,20,22,paleStone,-42,11,7);
-    box(g,29,4.2,25,paleStone,0,33.8,-1);
-    box(g,27,25,.5,glass,0,15.5,19.82);
-    for(let floor=1;floor<9;floor++)box(g,63,.28,39,darkStone,0,floor*3.35,0);
-    for(let i=0;i<13;i++){
-      const x=-28+i*4.65;
-      box(g,.32,28,.55,paleStone,x,16.3,20.05);
-    }
-    for(let floor=0;floor<9;floor++){
-      const y=2.15+floor*3.25;
-      for(let j=0;j<12;j++)box(g,2.25,1.42,.22,glass,-26+j*4.7,y,20.16);
-    }
-    box(g,20,1,8,paleStone,0,.7,27);
-    for(let i=0;i<5;i++)box(g,20,.35,2.1,paleStone,0,.45,-27-i*2);
-    addSign(g,'NATIONAL LIBRARY',0,31.2,20.25,23);
-    addUplight(g,-24,1,21);addUplight(g,0,1,23);addUplight(g,24,1,21);
-  }
-
-  // Sheraton Damascus: a hotel podium and mid/high-rise tower. The point
-  // location is mapped; floor count is a visual approximation, not survey data.
-  {
-    const p=toLocal(33.5131629,36.2737475);reserveLandmarkFootprint(p,-23,23,-17,17);const g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
-    box(g,44,1.2,32,concrete,0,.6,0);
-    box(g,42,6,30,stone,0,4.2,0);
-    box(g,29,39,21,paleStone,0,26.7,0);
-    box(g,31,.7,23,darkStone,0,7.2,0);
-    for(let floor=0;floor<11;floor++){
-      const y=9+floor*3.35;
-      box(g,30,.28,22,darkStone,0,y,0);
-      for(let j=0;j<7;j++){
-        const x=-12.2+j*4.05;
-        box(g,2.35,1.9,.18,glass,x,y+1.25,10.62);
-        box(g,2.35,1.9,.18,glass,x,y+1.25,-10.62);
+    const fp=findFootprint(33.5123812,36.2784335,5000);
+    if(fp){
+      const {root:g,w,d}=place(fp);
+      addFootprintBase(g,fp,2.8,concrete);
+      box(g,w*.88,5.2,d*.82,stone,0,5.4,0);
+      // The large, pale auditorium volume rises above the lower public foyer.
+      box(g,w*.48,31,d*.62,stone,-w*.16,21.8,-d*.025);
+      box(g,w*.33,12,d*.52,paleStone,w*.25,9.3,d*.10);
+      box(g,w*.26,5.5,d*.38,paleStone,-w*.12,38.2,-d*.045);
+      // Long glazed foyer and repeated vertical stone fins.
+      box(g,w*.78,4.4,.42,glass,0,5.5,d*.414);
+      facadeWindows(g,{count:22,width:2.1,height:2.15,y:5.4,z:d*.422,spacing:w*.031,material:glass});
+      for(let i=0;i<17;i++){
+        const x=-w*.37+i*w*.046;
+        box(g,.42,5.1,.55,paleStone,x,5.45,d*.43);
       }
+      // A recessed upper slot breaks up the auditorium's large stone mass.
+      box(g,w*.5,1.1,.3,darkStone,-w*.16,22.5,d*.287);
+      box(g,w*.23,8,.35,glass,w*.255,8,d*.36);
+      for(let i=0;i<5;i++)box(g,w*.34,.38,1.7,paleStone,-w*.04,.35,d*.49+i*1.9);
+      for(const x of [-w*.34,0,w*.34])addUplight(g,x,.8,d*.40);
+      addUplight(g,-w*.34,.8,-d*.34);addUplight(g,w*.34,.8,-d*.34);
+      addSign(g,'DAMASCUS OPERA HOUSE',0,8.4,d*.424,w*.45);
     }
-    for(let i=0;i<5;i++)box(g,.38,37,.55,stone,-14.7+i*7.35,26.5,10.8);
-    box(g,12,1.1,3,concrete,0,47,0);
-    addSign(g,'SHERATON',0,46.6,10.95,12);
-    addUplight(g,-16,1,11);addUplight(g,0,1,13);addUplight(g,16,1,11);
+  }
+
+  // National Library: stacked, cantilevered stone masses and a recessed dark band.
+  {
+    const fp=findFootprint(33.51508,36.27764,2500);
+    if(fp){
+      const {root:g,w,d}=place(fp);
+      addFootprintBase(g,fp,2.4,concrete);
+      box(g,w*.84,17,d*.72,stone,0,10.9,0);
+      box(g,w*.82,1.1,d*.73,darkStone,0,19.5,0);
+      box(g,w*.74,14,d*.56,paleStone,-w*.035,26.8,-d*.035);
+      box(g,w*.28,10,d*.25,stone,w*.24,24.8,d*.20);
+      // Deep horizontal shadow slots and narrow vertical glazing.
+      box(g,w*.74,2.0,.38,darkStone,-w*.035,19.1,d*.285);
+      box(g,w*.68,1.8,.34,glass,-w*.035,19.1,d*.29);
+      for(let i=0;i<15;i++){
+        const x=-w*.32+i*w*.046;
+        box(g,.24,11,.34,stone,x,10.8,d*.365);
+        box(g,.20,9,.22,glass,x,10.8,d*.373);
+      }
+      for(let i=0;i<10;i++){
+        const x=-w*.31+i*w*.069;
+        box(g,w*.044,1.65,.22,glass,x,27.1,d*.252);
+      }
+      // Broad forecourt steps on the entrance side.
+      for(let i=0;i<6;i++)box(g,w*.47,.28,2.1,paleStone,0,.35,-d*.34-i*1.8);
+      addSign(g,'NATIONAL LIBRARY',0,20.5,d*.37,w*.45);
+      addUplight(g,-w*.34,.8,d*.3);addUplight(g,0,.8,d*.34);addUplight(g,w*.34,.8,d*.3);
+    }
+  }
+
+  // Sheraton Damascus: use the mapped hotel footprint for the tower and podium.
+  {
+    const fp=findFootprint(33.5131629,36.2737475,1800,p=>p.building==='hotel');
+    if(fp){
+      const {root:g,w,d}=place(fp);
+      addFootprintBase(g,fp,1.8,concrete);
+      box(g,w*.93,6.6,d*.9,stone,0,5.1,0);
+      box(g,w*.66,47,d*.56,paleStone,w*.035,32.9,-d*.015);
+      box(g,w*.69,.75,d*.59,darkStone,w*.035,8.7,-d*.015);
+      for(let floor=0;floor<14;floor++){
+        const y=10+floor*3.1;
+        box(g,w*.67,.24,d*.565,darkStone,w*.035,y,-d*.015);
+        for(let j=0;j<8;j++){
+          const x=-w*.28+j*w*.08;
+          box(g,w*.065,1.75,.2,glass,x+w*.035,y+1.35,d*.27);
+          box(g,w*.065,1.75,.2,glass,x+w*.035,y+1.35,-d*.30);
+        }
+        for(let j=0;j<5;j++){
+          const z=-d*.22+j*d*.11;
+          box(g,.2,1.75,d*.075,glass,w*.37,y+1.35,z);
+          box(g,.2,1.75,d*.075,glass,-w*.30,y+1.35,z);
+        }
+      }
+      box(g,w*.24,1.1,d*.19,concrete,w*.035,57,-d*.015);
+      addSign(g,'SHERATON',w*.035,8.1,d*.455,w*.36);
+      addUplight(g,-w*.34,.8,d*.32);addUplight(g,0,.8,d*.35);addUplight(g,w*.34,.8,d*.32);
+    }
+  }
+
+  // General Organization of Radio and Television: reflective blue upper stories,
+  // a pale sculptural entrance level, and the mapped building outline as its base.
+  {
+    const fp=findFootprint(33.51241,36.27548,2200,p=>String(p.name||'').toLowerCase().includes('radio'));
+    if(fp){
+      const {root:g,w,d}=place(fp);
+      addFootprintBase(g,fp,2.1,concrete);
+      box(g,w*.96,3.8,d*.9,paleStone,0,4.05,0);
+      box(g,w*.88,23,d*.69,blueGlass,0,17.45,-d*.015);
+      box(g,w*.9,.55,d*.71,darkStone,0,6.3,-d*.015);
+      for(let floor=0;floor<6;floor++){
+        const y=7.8+floor*3.55;
+        box(g,w*.89,.2,d*.70,brightGlass,0,y,-d*.015);
+        for(let j=0;j<14;j++){
+          const x=-w*.405+j*w*.0623;
+          box(g,w*.052,2.85,.16,floor%2?blueGlass:brightGlass,x,y+1.55,d*.332);
+          box(g,w*.052,2.85,.16,floor%2?brightGlass:blueGlass,x,y+1.55,-d*.362);
+        }
+        for(let j=0;j<8;j++){
+          const z=-d*.27+j*d*.077;
+          box(g,.16,2.85,d*.058,blueGlass,w*.445,y+1.55,z);
+          box(g,.16,2.85,d*.058,brightGlass,-w*.445,y+1.55,z);
+        }
+      }
+      // Pale angular entrance canopy and wide steps.
+      const canopy=box(g,w*.69,2.1,d*.17,paleStone,0,3.6,d*.39);
+      canopy.rotation.x=-.07;
+      box(g,w*.42,.55,d*.09,concrete,0,2.25,d*.48);
+      for(let i=0;i<5;i++)box(g,w*.55,.22,1.25,paleStone,0,.35,d*.50+i*1.25);
+      box(g,w*.18,1.5,.28,blueGlass,0,3.2,d*.49);
+      box(g,w*.025,1.8,.32,metal,0,3.2,d*.50);
+      addSign(g,'RADIO & TELEVISION',0,5.4,d*.49,w*.48);
+      addUplight(g,-w*.34,.8,d*.34,0x9bdcff);addUplight(g,0,.8,d*.36,0xffd49a);addUplight(g,w*.34,.8,d*.34,0x9bdcff);
+    }
   }
 }
 function plantGardenFlowers(pts,area){
@@ -775,47 +892,120 @@ function smooth01(value){const t=THREE.MathUtils.clamp(value,0,1);return t*t*(3-
 function makePathData(points){const lengths=[0];for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z));return{points,lengths,total:lengths.at(-1)||1};}
 function projectToPath(point,data){let bestDistance=Infinity,bestT=0;for(let i=1;i<data.points.length;i++){const a=data.points[i-1],b=data.points[i],dx=b.x-a.x,dz=b.z-a.z,lenSq=dx*dx+dz*dz||1,u=THREE.MathUtils.clamp(((point.x-a.x)*dx+(point.z-a.z)*dz)/lenSq,0,1),x=a.x+dx*u,z=a.z+dz*u,d=Math.hypot(point.x-x,point.z-z);if(d<bestDistance){bestDistance=d;const segmentLength=data.lengths[i]-data.lengths[i-1];bestT=(data.lengths[i-1]+segmentLength*u)/data.total;}}return{distance:bestDistance,t:bestT};}
 function resamplePath(points,count){const data=makePathData(points),out=[];for(let i=0;i<count;i++){const target=data.total*i/(count-1);let j=1;while(j<data.lengths.length-1&&data.lengths[j]<target)j++;const a=points[j-1],b=points[j],span=data.lengths[j]-data.lengths[j-1]||1,u=(target-data.lengths[j-1])/span;out.push({x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u});}return out;}
-function underpassDepth(t){const ramp=.34;if(t<ramp)return 5.4*smooth01(t/ramp);if(t>1-ramp)return 5.4*smooth01((1-t)/ramp);return 5.4;}
+const UNDERPASS_DEPTH=5.4,UNDERPASS_RAMP_FRACTION=.16;
+function underpassDepth(t){
+  const ramp=UNDERPASS_RAMP_FRACTION;
+  if(t<ramp)return UNDERPASS_DEPTH*smooth01(t/ramp);
+  if(t>1-ramp)return UNDERPASS_DEPTH*smooth01((1-t)/ramp);
+  return UNDERPASS_DEPTH;
+}
 function makeUnderpassWall(centerline,side,pathData){
   const positions=[],indices=[];
   for(let i=0;i<centerline.length;i++){
-    const p=centerline[i],a=centerline[Math.max(0,i-1)],b=centerline[Math.min(centerline.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len;
-    const x=p.x+nx*side*13.4,z=p.z+nz*side*13.4,projection=projectToPath(p,pathData),top=baseGroundY(x,z)+.12,bottom=top-underpassDepth(projection.t);
+    const p=centerline[i],a=centerline[Math.max(0,i-1)],b=centerline[Math.min(centerline.length-1,i+1)];
+    const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len;
+    const x=p.x+nx*side*13.4,z=p.z+nz*side*13.4;
+    const projection=projectToPath(p,pathData),top=baseGroundY(x,z)+.12,bottom=top-underpassDepth(projection.t);
     positions.push(x,top,z,x,bottom,z);
     if(i<centerline.length-1){const n=i*2;indices.push(n,n+1,n+2,n+1,n+3,n+2);}
   }
-  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals();
-  const material=new THREE.MeshStandardMaterial({color:0x9b9b95,roughness:.92,side:THREE.DoubleSide});const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const material=new THREE.MeshStandardMaterial({color:0x9b9b95,roughness:.92,side:THREE.DoubleSide});
+  const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
+}
+function pointOnPathAt(points,data,t){
+  const target=data.total*THREE.MathUtils.clamp(t,0,1);
+  let i=1;while(i<data.lengths.length-1&&data.lengths[i]<target)i++;
+  const span=data.lengths[i]-data.lengths[i-1]||1,u=(target-data.lengths[i-1])/span;
+  const a=points[i-1],b=points[i];
+  return{x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u};
 }
 function addUnderpassPortal(centerline,pathData,t){
-  const target=pathData.total*t;let i=1;while(i<pathData.lengths.length-1&&pathData.lengths[i]<target)i++;
-  const a=centerline[i-1],b=centerline[i],u=(target-pathData.lengths[i-1])/(pathData.lengths[i]-pathData.lengths[i-1]||1),p={x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u};
-  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len,yaw=Math.atan2(-dz,dx)+Math.PI/2,base=baseGroundY(p.x,p.z);
+  const p=pointOnPathAt(centerline,pathData,t);
+  const before=pointOnPathAt(centerline,pathData,Math.max(0,t-.004));
+  const after=pointOnPathAt(centerline,pathData,Math.min(1,t+.004));
+  const dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz)||1;
+  const nx=-dz/len,nz=dx/len,yaw=Math.atan2(-dz,dx)+Math.PI/2,base=baseGroundY(p.x,p.z);
   const concrete=new THREE.MeshStandardMaterial({color:0xa8a69e,roughness:.9});
-  const beam=new THREE.Mesh(new THREE.BoxGeometry(28.2,.9,1.6),concrete);beam.position.set(p.x,base+.05,p.z);beam.rotation.y=yaw;beam.castShadow=true;scene.add(beam);
-  for(const side of [-1,1]){const pier=new THREE.Mesh(new THREE.BoxGeometry(1.6,5.65,1.8),concrete);pier.position.set(p.x+nx*side*13.1,base-2.72,p.z+nz*side*13.1);pier.rotation.y=yaw;pier.castShadow=true;pier.receiveShadow=true;scene.add(pier);}
+  const beam=new THREE.Mesh(new THREE.BoxGeometry(28.6,.9,1.8),concrete);
+  beam.position.set(p.x,base+.08,p.z);beam.rotation.y=yaw;beam.castShadow=true;beam.receiveShadow=true;scene.add(beam);
+  for(const side of [-1,1]){
+    const pier=new THREE.Mesh(new THREE.BoxGeometry(1.7,5.6,2.0),concrete);
+    pier.position.set(p.x+nx*side*13.25,base-2.7,p.z+nz*side*13.25);
+    pier.rotation.y=yaw;pier.castShadow=true;pier.receiveShadow=true;scene.add(pier);
+    // Short flared wing walls make the portal meet the sloped retaining walls cleanly.
+    const wing=new THREE.Mesh(new THREE.BoxGeometry(1.1,3.0,12.0),concrete);
+    wing.position.set(p.x+nx*side*11.2,base-1.25,p.z+nz*side*11.2);
+    wing.rotation.y=yaw+side*.22;wing.castShadow=true;wing.receiveShadow=true;scene.add(wing);
+  }
 }
 function prepareUnderpass(){
-  const main=tunnelRoadFeatures.filter(f=>f.tags.highway==='trunk');if(!main.length)return;
+  const main=tunnelRoadFeatures.filter(f=>f.tags.highway==='trunk');
+  if(main.length<2)return;
+  // Both carriageways describe the same alignment in opposite directions.
+  // Resample each independently before pairing them, so wall and road geometry
+  // follow the source curves instead of long, jagged straight chords.
   const orient=points=>points[0].x>points.at(-1).x?points.slice().reverse():points.slice();
-  const first=resamplePath(orient(main[0].points),96),second=main[1]?resamplePath(orient(main[1].points),96):first;
-  const centerline=first.map((p,i)=>({x:(p.x+second[i].x)/2,z:(p.z+second[i].z)/2})),pathData=makePathData(centerline);
-  const insideOpenRamp=t=>t<.34||t>.66;
+  const dense=(points,spacing=2.8)=>{
+    const source=makePathData(points),count=Math.max(80,Math.ceil(source.total/spacing)+1);
+    return resamplePath(points,count);
+  };
+  const first=dense(orient(main[0].points)),second=dense(orient(main[1].points));
+  const pairedCount=Math.min(first.length,second.length);
+  const centerline=first.slice(0,pairedCount).map((p,i)=>({
+    x:(p.x+second[i].x)/2,z:(p.z+second[i].z)/2
+  }));
+  const pathData=makePathData(centerline),ramp=UNDERPASS_RAMP_FRACTION;
+  const inOpenRamp=t=>t<ramp||t>1-ramp;
+
+  // Open the surface only over the actual descending/ascending approach ramps.
+  // The deep central section remains covered by the roundabout and surrounding roads.
   const original=groundGeo.index.array,kept=[];
   for(let i=0;i<original.length;i+=3){
-    const ia=original[i],ib=original[i+1],ic=original[i+2],x=(gp.getX(ia)+gp.getX(ib)+gp.getX(ic))/3,z=(gp.getZ(ia)+gp.getZ(ib)+gp.getZ(ic))/3,projection=projectToPath({x,z},pathData);
-    if(insideOpenRamp(projection.t)&&projection.distance<14.1)continue;
+    const ia=original[i],ib=original[i+1],ic=original[i+2];
+    const x=(gp.getX(ia)+gp.getX(ib)+gp.getX(ic))/3;
+    const z=(gp.getZ(ia)+gp.getZ(ib)+gp.getZ(ic))/3;
+    const projection=projectToPath({x,z},pathData);
+    if(inOpenRamp(projection.t)&&projection.distance<16.2)continue;
     kept.push(ia,ib,ic);
   }
-  groundGeo.setIndex(new THREE.BufferAttribute(new Uint16Array(kept),1));groundGeo.computeVertexNormals();gp.needsUpdate=true;
-  makeUnderpassWall(centerline,-1,pathData);makeUnderpassWall(centerline,1,pathData);
-  addUnderpassPortal(centerline,pathData,.34);addUnderpassPortal(centerline,pathData,.66);
-  for(const feature of tunnelRoadFeatures){
-    const points=feature.points,lanes=Math.max(1,Math.min(3,parseInt(feature.tags.lanes,10)||2)),width=lanes*3.35;
-    const profiled=profiledRibbonGeometry(points,width,p=>baseGroundY(p.x,p.z)-underpassDepth(projectToPath(p,pathData).t)+.09);
+  // An ordinary number array lets Three.js select the correct index width automatically.
+  groundGeo.setIndex(kept);groundGeo.computeVertexNormals();gp.needsUpdate=true;
+
+  makeUnderpassWall(centerline,-1,pathData);
+  makeUnderpassWall(centerline,1,pathData);
+  addUnderpassPortal(centerline,pathData,ramp);
+  addUnderpassPortal(centerline,pathData,1-ramp);
+
+  // Rebuild each mapped carriageway at roughly 3 m intervals. The old 11- and
+  // 12-point ribbons made the long ramps look like broken, angular wedges.
+  for(const feature of main){
+    const points=dense(orient(feature.points));
+    const lanes=Math.max(1,Math.min(3,parseInt(feature.tags.lanes,10)||2)),width=lanes*3.35;
+    const profiled=profiledRibbonGeometry(points,width,p=>
+      baseGroundY(p.x,p.z)-underpassDepth(projectToPath(p,pathData).t)+.10
+    );
     if(profiled)roadBatches.push(profiled);
     let total=0;for(let i=1;i<points.length;i++)total+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
-    for(let d=5;d<total;d+=12){const p0=pointAlong(points,d),p1=pointAlong(points,Math.min(total,d+3.1)),mark=profiledRibbonGeometry([p0,p1],.12,p=>baseGroundY(p.x,p.z)-underpassDepth(projectToPath(p,pathData).t)+.15);if(mark)markingBatches.push(mark);}
+    for(let d=3;d<total;d+=8){
+      const p0=pointAlong(points,d),p1=pointAlong(points,Math.min(total,d+2.7));
+      const mark=profiledRibbonGeometry([p0,p1],.13,p=>
+        baseGroundY(p.x,p.z)-underpassDepth(projectToPath(p,pathData).t)+.16
+      );
+      if(mark)markingBatches.push(mark);
+    }
+    roadCount++;
+  }
+
+  // The tagged underground connector is separate from the parallel main carriageways.
+  // Keep it below grade and sample it densely, rather than borrowing a false ramp
+  // parameter from its nearest point on the long tunnel.
+  for(const feature of tunnelRoadFeatures.filter(f=>f.tags.highway==='trunk_link')){
+    const points=dense(feature.points,2.5),width=Math.max(6.7,(parseInt(feature.tags.lanes,10)||2)*3.35);
+    const geometry=profiledRibbonGeometry(points,width,p=>baseGroundY(p.x,p.z)-UNDERPASS_DEPTH+.10);
+    if(geometry)roadBatches.push(geometry);
     roadCount++;
   }
 }
@@ -1001,7 +1191,7 @@ async function load(){
     if(!res.ok)throw Error('Map file returned HTTP '+res.status);
     const data=await res.json();
     if(!Array.isArray(data.features))throw Error('Packaged map file is invalid');
-    addLandmarkBuildings();
+    addLandmarkBuildings(data);
     // Draw land cover first, then buildings and roads.
     const squareFeature=data.features.find(f=>f.properties?.wikidata==='Q7881221'&&f.properties?.place==='square'&&['Polygon','MultiPolygon'].includes(f.geometry?.type));
     if(squareFeature)addSquareIsland(squareFeature);
