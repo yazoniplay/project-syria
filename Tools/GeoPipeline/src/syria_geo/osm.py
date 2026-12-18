@@ -61,7 +61,7 @@ def fetch_osm_geojson(
         raise ValueError("test-area bbox is limited to 0.15 degrees per side")
 
     query = ("[out:json][timeout:60];("
-             f"node({south},{west},{north},{east});"
+             f'node({south},{west},{north},{east})[~"^(amenity|shop|tourism|historic|leisure|natural|public_transport|railway)$"~"."];'
              f"way({south},{west},{north},{east});"
              ");out body geom;")
     request = urllib.request.Request(
