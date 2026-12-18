@@ -11,6 +11,7 @@ from .geofabrik import fetch_geofabrik_syria
 from .osm import fetch_osm_geojson
 from .projection import DEFAULT_CANDIDATES, evaluate_projection
 from .tiler import split_geojson
+from .unreal import export_unreal_heightmap
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -58,6 +59,16 @@ def build_parser() -> argparse.ArgumentParser:
     dem.add_argument("--origin-y", type=float, default=0.0)
     dem.add_argument("--resampling", choices=["nearest", "bilinear", "cubic"], default="bilinear")
     dem.add_argument("--clip-bbox", help="optional WGS84 south,west,north,east processing extent")
+
+    unreal = subparsers.add_parser(
+        "export-unreal-heightmap",
+        help="export a projected DEM tile as a raw Unreal Landscape R16 heightmap",
+    )
+    unreal.add_argument("--input", required=True, type=Path, help="projected elevation GeoTIFF tile")
+    unreal.add_argument("--output", required=True, type=Path, help="output .r16 file")
+    unreal.add_argument("--min-elevation-m", required=True, type=float, help="shared regional minimum elevation in metres")
+    unreal.add_argument("--max-elevation-m", required=True, type=float, help="shared regional maximum elevation in metres")
+    unreal.add_argument("--size", type=int, default=33, help="heightmap samples per side; must be 2^n + 1")
 
     geofabrik = subparsers.add_parser(
         "fetch-geofabrik", help="download the public Syria OpenStreetMap PBF extract"
@@ -133,6 +144,17 @@ def main() -> None:
             clip_bbox_wgs84=(tuple(float(value.strip()) for value in args.clip_bbox.split(",")) if args.clip_bbox else None),
         )
         print(f"Created {manifest['tile_count']} elevation tiles in {args.output}")
+    elif args.command == "export-unreal-heightmap":
+        metadata = export_unreal_heightmap(
+            args.input, args.output,
+            min_elevation_m=args.min_elevation_m,
+            max_elevation_m=args.max_elevation_m,
+            size=args.size,
+        )
+        print(
+            f"Exported {metadata['width']}x{metadata['height']} Unreal R16 heightmap "
+            f"to {args.output}; CRS {metadata['crs']}"
+        )
     elif args.command == "fetch-geofabrik":
         manifest = fetch_geofabrik_syria(args.output, timeout_seconds=args.timeout_seconds)
         print(
