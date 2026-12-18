@@ -49,6 +49,22 @@ def _tile_name(x: int, y: int) -> str:
     return f"x{x:+06d}_y{y:+06d}"
 
 
+def _max_tile_index(value: float, minimum: float, origin: float, tile_size: float) -> int:
+    """Return the last tile with positive-area/length overlap on an axis.
+
+    Max bounds on a grid line belong to the preceding tile when the geometry
+    has non-zero extent on that axis. A tiny tolerance absorbs projection
+    round-trip noise around exact grid coordinates.
+    """
+    quotient = (value - origin) / tile_size
+    if math.isclose(value, minimum, rel_tol=0, abs_tol=1e-7):
+        return math.floor(quotient)
+    nearest = round(quotient)
+    if math.isclose(quotient, nearest, rel_tol=0, abs_tol=1e-9):
+        return nearest - 1
+    return math.floor(quotient)
+
+
 def _keep_source_dimension(geometry: Any, dimension: int) -> Any:
     """Remove lower-dimensional boundary contacts created by polygon clipping.
 
@@ -138,9 +154,9 @@ def split_geojson(
         source_dimension = get_dimensions(projected)
         min_x, min_y, max_x, max_y = projected.bounds
         min_tile_x = math.floor((min_x - origin_x) / tile_size_m)
-        max_tile_x = math.floor((max_x - origin_x) / tile_size_m)
+        max_tile_x = _max_tile_index(max_x, min_x, origin_x, tile_size_m)
         min_tile_y = math.floor((min_y - origin_y) / tile_size_m)
-        max_tile_y = math.floor((max_y - origin_y) / tile_size_m)
+        max_tile_y = _max_tile_index(max_y, min_y, origin_y, tile_size_m)
 
         source_id = _stable_feature_id(feature, index)
         properties = dict(feature.get("properties") or {})
