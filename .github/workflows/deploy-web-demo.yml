@@ -29,7 +29,7 @@ jobs:
           from pathlib import Path
 
           html = Path("web-demo/index.html").read_text(encoding="utf-8")
-          match = re.search(r'<script type="module">\\s*(.*?)\\s*</script>', html, re.S)
+          match = re.search(r'<script type="module">\s*(.*?)\s*</script>', html, re.S)
           if not match:
               raise SystemExit("Module script was not found in web-demo/index.html")
           Path("/tmp/project-syria-demo.mjs").write_text(match.group(1), encoding="utf-8")
@@ -101,13 +101,16 @@ jobs:
           print(json.dumps(metadata, indent=2, ensure_ascii=False))
           PY
       - name: Save the prepared Umayyad Square map in the repository
-        if: ${{ !hashFiles('web-demo/data/umayyad-square.geojson') }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web-demo/data/umayyad-square.geojson web-demo/data/umayyad-square.metadata.json
-          git commit -m "data: add Umayyad Square Damascus map tile"
-          git push origin HEAD:main
+          if ! git ls-files --error-unmatch web-demo/data/umayyad-square.geojson >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add web-demo/data/umayyad-square.geojson web-demo/data/umayyad-square.metadata.json
+            git commit -m "data: add Umayyad Square Damascus map tile"
+            git push origin HEAD:main
+          else
+            echo "Umayyad Square map is already stored in the repository."
+          fi
       - uses: actions/configure-pages@v5
       # Each fresh workflow run creates exactly one github-pages artifact.
       - uses: actions/upload-pages-artifact@v3
