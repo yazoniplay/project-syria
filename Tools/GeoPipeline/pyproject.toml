@@ -14,6 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9"]
+dem = ["rasterio>=1.3,<2", "numpy>=1.26,<3"]
 
 [project.scripts]
 syria-geo = "syria_geo.cli:main"
