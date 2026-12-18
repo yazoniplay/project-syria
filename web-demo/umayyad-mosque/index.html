@@ -67,22 +67,22 @@ function pier(x,z,h=7){
   box(1.45,h,1.55,x,h/2,z,mat.wall);box(2.05,.42,2.1,x,.21,z,mat.stone);box(1.95,.42,2.0,x,h-.2,z,mat.stone);
 }
 function upperArcadeX(xs,z,baseY){
-  const supports=[];for(let i=0;i<xs.length-1;i++){supports.push(xs[i],(xs[i]+xs[i+1])/2);}supports.push(xs[xs.length-1]);supports.forEach(x=>column(x,z,2.8,.29,baseY));
-  for(let i=0;i<supports.length-1;i++)arch(supports[i],z,supports[i+1],z,baseY+2.8,1.3,.24);
+  const supports=[];for(let i=0;i<xs.length-1;i++){supports.push(xs[i],(xs[i]+xs[i+1])/2);}supports.push(xs[xs.length-1]);supports.forEach(x=>column(x,z,2.6,.29,baseY));
+  for(let i=0;i<supports.length-1;i++)arch(supports[i],z,supports[i+1],z,baseY+2.6,1.3,.24);
 }
 function upperArcadeZ(x,zs,baseY){
-  const supports=[];for(let i=0;i<zs.length-1;i++){supports.push(zs[i],(zs[i]+zs[i+1])/2);}supports.push(zs[zs.length-1]);supports.forEach(z=>column(x,z,2.8,.29,baseY));
-  for(let i=0;i<supports.length-1;i++)arch(x,supports[i],x,supports[i+1],baseY+2.8,1.3,.24);
+  const supports=[];for(let i=0;i<zs.length-1;i++){supports.push(zs[i],(zs[i]+zs[i+1])/2);}supports.push(zs[zs.length-1]);supports.forEach(z=>column(x,z,2.6,.29,baseY));
+  for(let i=0;i<supports.length-1;i++)arch(x,supports[i],x,supports[i+1],baseY+2.6,1.3,.24);
 }
 function arcadeX(a,b,z,step=7.2,h=7){
   const n=Math.max(2,Math.round((b-a)/step)),xs=Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
-  xs.forEach(x=>pier(x,z,h));for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,h,1.85,.48);
-  upperArcadeX(xs,z,h+2.5);
+  xs.forEach(x=>pier(x,z,h));for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,h,1.55,.48);
+  upperArcadeX(xs,z,h+2.8);
 }
 function arcadeZ(x,a,b,step=7.2,h=7){
   const n=Math.max(2,Math.round((b-a)/step)),zs=Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
-  zs.forEach(z=>column(x,z,h,.5));for(let i=1;i<zs.length;i++)arch(x,zs[i-1],x,zs[i],h,1.85,.48);
-  upperArcadeZ(x,zs,h+2.5);
+  zs.forEach(z=>column(x,z,h,.5));for(let i=1;i<zs.length;i++)arch(x,zs[i-1],x,zs[i],h,1.55,.48);
+  upperArcadeZ(x,zs,h+2.8);
 }
 function roadRibbon(coords,width){if(coords.length<2)return;const pos=[],idx=[];for(let i=0;i<coords.length;i++){const a=coords[Math.max(0,i-1)],b=coords[Math.min(coords.length-1,i+1)],dx=b[0]-a[0],dz=-(b[1]-a[1]),l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2,x=coords[i][0],z=-coords[i][1];pos.push(x+nx,.035,z+nz,x-nx,.035,z-nz);if(i<coords.length-1){const k=i*2;idx.push(k,k+2,k+1,k+1,k+2,k+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();roadGeos.push(g);}
 function roadWidth(k){return({motorway:15,trunk:13,primary:10,secondary:8,tertiary:6,residential:5,unclassified:4.5,service:3.4,living_street:4,footway:1.8,pedestrian:2.8,path:1.5,steps:1.6})[k]||3.2;}
@@ -178,8 +178,8 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
   const hallZ=-(cd+hd)/2+cd+hd/2;
   box(cw,.24,cd,0,.18,courtZ,mat.court);
   const joints=new THREE.MeshStandardMaterial({color:0x9f927d,roughness:1});
-  for(let x=-cw/2+3;x<cw/2;x+=6)box(.035,.012,cd-2,x,.31,courtZ,joints);
-  for(let z=-cd/2+3;z<cd/2;z+=6)box(cw-2,.012,.035,0,.31,courtZ+z,joints);
+  for(let x=-cw/2+1.5;x<cw/2;x+=3)box(.035,.012,cd-2,x,.31,courtZ,joints);
+  for(let z=-cd/2+1.5;z<cd/2;z+=3)box(cw-2,.012,.035,0,.31,courtZ+z,joints);
 
   // Three-sided two-level riwaq. The south side is the prayer-hall façade.
   const north=courtZ-cd/2,west=-cw/2,east=cw/2;
@@ -211,11 +211,11 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
   const xs=Array.from({length:19},(_,i)=>-hw/2+5+i*(hw-10)/18);
   for(const z of aisleRows){
     xs.forEach(x=>column(x,z,8,.48));
-    for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,8,2.5,.38);
-    xs.forEach(x=>column(x,z,2.2,.25,8));
-    for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,10.2,1.15,.22);
+    for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,8,1.75,.38);
+    xs.forEach(x=>column(x,z,2.1,.25,11.2));
+    for(let i=1;i<xs.length;i++)arch(xs[i-1],z,xs[i],z,13.3,.65,.22);
   }
-  const roofBase=wh+.15;
+  const roofBase=14.7;
   for(const z of [hz-hd/3,hz,hz+hd/3])gableRoofX(hw,hd/3+1.2,3.4,0,roofBase,z,mat.roof);
   gableRoofZ(hd+1,20,4.2,0,roofBase+3.1,hz,mat.roof);
   const drum=new THREE.Mesh(new THREE.CylinderGeometry(9.1,9.5,5.2,16),mat.wall);
