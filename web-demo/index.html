@@ -187,19 +187,19 @@ trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInst
 const lampPoleMat=new THREE.MeshStandardMaterial({color:0x303b3c,roughness:.72,metalness:.55});
 const lampHeadMat=new THREE.MeshStandardMaterial({color:0x394342,roughness:.55,metalness:.45});
 const lampGlowMat=new THREE.MeshStandardMaterial({color:0xffd49a,emissive:0xffb95e,emissiveIntensity:0,roughness:.25});
-const lampPoleInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.075,.13,6.8,8),lampPoleMat,64);
-const lampArmInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.55,.09,.09),lampPoleMat,64);
-const lampHeadInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.72,.2,.42),lampHeadMat,64);
-const lampGlowInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(.14,8,6),lampGlowMat,64);
+const lampPoleInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.075,.13,6.8,8),lampPoleMat,128);
+const lampArmInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.55,.09,.09),lampPoleMat,128);
+const lampHeadInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.72,.2,.42),lampHeadMat,128);
+const lampGlowInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(.14,8,6),lampGlowMat,128);
 for(const inst of [lampPoleInstances,lampArmInstances,lampHeadInstances,lampGlowInstances]){inst.count=0;scene.add(inst);}
-let lampCount=0;
+let lampCount=0,streetLampLightCount=0;
 function addStreetLamp(x,z,yaw=0){
   if(lampCount>=lampPoleInstances.instanceMatrix.count)return;
   _dummy.position.set(x,3.4,z);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampPoleInstances.setMatrixAt(lampPoleInstances.count++,_dummy.matrix);
   _dummy.position.set(x+Math.cos(yaw)*.72,6.55,z-Math.sin(yaw)*.72);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampArmInstances.setMatrixAt(lampArmInstances.count++,_dummy.matrix);
   _dummy.position.set(x+Math.cos(yaw)*1.42,6.42,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampHeadInstances.setMatrixAt(lampHeadInstances.count++,_dummy.matrix);
   _dummy.position.set(x+Math.cos(yaw)*1.42,6.29,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampGlowInstances.setMatrixAt(lampGlowInstances.count++,_dummy.matrix);
-  if(nightLights.length<12){const light=new THREE.PointLight(0xffc47a,0,25,2);light.position.set(x+Math.cos(yaw)*1.4,6.1,z-Math.sin(yaw)*1.4);scene.add(light);nightLights.push(light);}
+  if(streetLampLightCount<16){const light=new THREE.PointLight(0xffc47a,0,34,1.6);light.position.set(x+Math.cos(yaw)*1.4,6.1,z-Math.sin(yaw)*1.4);light.userData.nightIntensity=3.4;scene.add(light);nightLights.push(light);streetLampLightCount++;}
   lampCount++;
 }
 const tankBody=new THREE.InstancedMesh(new THREE.CylinderGeometry(.62,.68,1.25,8),new THREE.MeshStandardMaterial({color:0x687d83,roughness:.72}),5000);
@@ -208,7 +208,9 @@ tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);tankBody.castShadow
 const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;const treePlacements=[],shrubPlacements=[];
 const widthByType={motorway:17,motorway_link:12,trunk:14,trunk_link:10,primary:11,primary_link:8,secondary:9,secondary_link:7,tertiary:7,tertiary_link:6,residential:5.4,living_street:4.6,unclassified:4.6,service:3.5,footway:2.1,pedestrian:3.0,steps:1.8,cycleway:2.3,path:1.6};
 let roadCount=0,buildingCount=0;
-const seenBuildingFootprints=new Set();
+const seenBuildingFootprints=new Set(),landmarkBuildingBounds=[],acceptedBuildingBounds=[];
+function footprintOverlapRatio(a,b){const w=Math.max(0,Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX)),d=Math.max(0,Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ));return (w*d)/Math.max(1,Math.min(a.area,b.area));}
+function reserveLandmarkFootprint(p,minX,maxX,minZ,maxZ){landmarkBuildingBounds.push({minX:p.x+minX,maxX:p.x+maxX,minZ:p.z+minZ,maxZ:p.z+maxZ,area:(maxX-minX)*(maxZ-minZ)});}
 function ribbonGeometry(points,width,y){
   if(points.length<2)return null;
   const verts=[],uvs=[],idx=[];let distance=0;
@@ -312,11 +314,15 @@ function addBuildingFeature(feature){
     if(!Array.isArray(ring)||ring.length<4)continue;
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
+    const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z));
+    const bounds={minX,maxX,minZ,maxZ,area:Math.max(1,(maxX-minX)*(maxZ-minZ))};
+    if(landmarkBuildingBounds.some(b=>footprintOverlapRatio(bounds,b)>.28))continue;
+    if(acceptedBuildingBounds.some(b=>footprintOverlapRatio(bounds,b)>.76))continue;
     const radius=Math.max(...pts.map(p=>Math.hypot(p.x-center.x,p.z-center.z)));
     if(radius<1||radius>100)continue;
     const footprintKey=[Math.round(center.x/1.5),Math.round(center.z/1.5),Math.round(radius/1.5)].join(':');
     if(seenBuildingFootprints.has(footprintKey))continue;
-    seenBuildingFootprints.add(footprintKey);
+    seenBuildingFootprints.add(footprintKey);acceptedBuildingBounds.push(bounds);
     const shape=new THREE.Shape();
     pts.forEach((p,i)=>{const x=p.x-center.x,y=-(p.z-center.z);i?shape.lineTo(x,y):shape.moveTo(x,y)});
     shape.closePath();
@@ -413,13 +419,13 @@ function addLandmarkBuildings(){
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,2.1),mat);mesh.position.set(x,y,z);root.add(mesh);
   };
   const addUplight=(root,x,y,z,color=0xffd49a)=>{
-    const light=new THREE.PointLight(color,0,42,2);light.position.set(x,y,z);root.add(light);nightLights.push(light);
+    const light=new THREE.PointLight(color,0,48,1.8);light.position.set(x,y,z);light.userData.nightIntensity=2.8;root.add(light);nightLights.push(light);
   };
 
   // Damascus Opera House: the OSM point is real; the massing is a careful
   // visual reconstruction of its low, pale, cube-like marble complex.
   {
-    const p=toLocal(33.5123812,36.2784335),g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
+    const p=toLocal(33.5123812,36.2784335);reserveLandmarkFootprint(p,-31,31,-37,25);const g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
     box(g,62,1.1,50,concrete,0,.55,0);
     box(g,54,15.8,42,stone,0,8.5,0);
     box(g,38,5.2,29,paleStone,0,19,1);
@@ -442,7 +448,7 @@ function addLandmarkBuildings(){
   // National Library: nine-storey civic block with a stepped annex and
   // strong horizontal floor bands, placed at its mapped location.
   {
-    const p=toLocal(33.51508,36.27764),g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
+    const p=toLocal(33.51508,36.27764);reserveLandmarkFootprint(p,-55,33,-39,28);const g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
     box(g,74,1.2,52,concrete,0,.6,0);
     box(g,62,30.5,39,stone,0,16.45,0);
     box(g,23,20,22,paleStone,-42,11,7);
@@ -466,7 +472,7 @@ function addLandmarkBuildings(){
   // Sheraton Damascus: a hotel podium and mid/high-rise tower. The point
   // location is mapped; floor count is a visual approximation, not survey data.
   {
-    const p=toLocal(33.5131629,36.2737475),g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
+    const p=toLocal(33.5131629,36.2737475);reserveLandmarkFootprint(p,-23,23,-17,17);const g=new THREE.Group();g.position.set(p.x,0,p.z);scene.add(g);
     box(g,44,1.2,32,concrete,0,.6,0);
     box(g,42,6,30,stone,0,4.2,0);
     box(g,29,39,21,paleStone,0,26.7,0);
@@ -568,7 +574,7 @@ function addSquareIsland(feature){
     // Trees are deliberately placed on the outer edge so the central landmark stays visible.
     for(let i=0;i<10;i++){const a=i*Math.PI*2/10+.2;addTree(center.x+Math.cos(a)*43.8,center.z+Math.sin(a)*43.8,.95+(i%3)*.12);}
     let perimeter=0;for(let i=1;i<pts.length;i++)perimeter+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z);
-    for(let d=18;d<perimeter;d+=38){const p=pointAlong(pts,d);const dx=center.x-p.x,dz=center.z-p.z,len=Math.hypot(dx,dz)||1;addStreetLamp(p.x+dx/len*3.2,p.z+dz/len*3.2,Math.atan2(-dz,dx));}
+    for(let d=12;d<perimeter;d+=23){const p=pointAlong(pts,d);const dx=center.x-p.x,dz=center.z-p.z,len=Math.hypot(dx,dz)||1;addStreetLamp(p.x+dx/len*3.2,p.z+dz/len*3.2,Math.atan2(-dz,dx));}
   }
   for(const inst of [...flowerHeads,flowerStems,hedgeInstances,planterInstances,soilInstances,shrubInstances]){
     inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();scene.add(inst);
@@ -973,7 +979,7 @@ async function load(){
   }
 }
 await load();
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.12:2.15;hemi.intensity=enabled?.28:1.32;fill.intensity=enabled?.18:.48;scene.background=enabled?new THREE.Color(0x101a2a):skyTexture;scene.fog.color.setHex(enabled?0x111a28:0xc6bca9);renderer.toneMappingExposure=enabled?.88:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.15:0;lampGlowMat.emissiveIntensity=enabled?2.2:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.62:.08;fountainJetMat.emissiveIntensity=enabled?1.05:.3;for(const light of nightLights)light.intensity=enabled?2.0:0;for(const light of fountainNightLights)light.intensity=enabled?12:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;scene.background=enabled?new THREE.Color(0x101a2a):skyTexture;scene.fog.color.setHex(enabled?0x111a28:0xc6bca9);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0};camera.rotation.set(pitch,yaw,0,'YXZ');function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}
