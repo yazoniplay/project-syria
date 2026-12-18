@@ -79,6 +79,7 @@ def tile_elevation_raster(
             raise ValueError("Input DEM must have a defined CRS")
         if source.count < 1:
             raise ValueError("Input DEM must contain at least one raster band")
+        source_crs_text = source.crs.to_string()
 
         bounds = transform_bounds(
             source.crs, target.to_wkt(), *source.bounds, densify_pts=41
@@ -159,7 +160,7 @@ def tile_elevation_raster(
         "data_type": "elevation",
         "source_file": input_path.name,
         "source_sha256": _sha256(input_path),
-        "source_crs": str(rasterio.open(input_path).crs),
+        "source_crs": source_crs_text,
         "target_crs": target.to_string(),
         "tile_size_m": tile_size_m,
         "tile_origin_m": [origin_x, origin_y],
