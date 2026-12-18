@@ -26,7 +26,7 @@ The goal is a continuous open world built from properly licensed geographic data
 - `Docs/ARCHITECTURE.md` — system boundaries and coordinate strategy.
 - `Docs/CHUNK-STREAMING.md` — tile layout and seamless streaming requirements.
 - `Docs/WORLD-DATA.md` — data sources, licensing and import pipeline.
-- `Docs/UNREAL-IMPORT.md` — exporting projected terrain as Unreal Landscape heightmaps.
+- `Docs/UNREAL-IMPORT.md` — exporting projected terrain as Unreal Landscape heightmaps.\n- `Docs/UNREAL-MESHES.md` — generating road and building OBJ static meshes for Unreal.
 - `Docs/UNREAL-BOOTSTRAP.md` — opening the starter Unreal project and importing the first Damascus tile.
 - `ProjectSyria.uproject` — Unreal Engine 5.6 content-only starter project.
 - `Docs/ROADMAP.md` — milestones and acceptance criteria.
