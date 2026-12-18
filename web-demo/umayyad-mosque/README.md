@@ -26,3 +26,13 @@ Do not describe this page as a finished or photogrammetrically accurate reconstr
 3. Reconstruct the prayer-hall facade, transept, dome and three minarets from documented references.
 4. Add roof, stone, marble, mosaic and metal materials from current-condition references.
 5. Validate at ground level and on mobile before expanding to surrounding Old City blocks.
+
+## Minaret and treasury anchors
+
+The three modelled minaret anchors are selected by OSM node ID, not by the English name tag alone:
+
+- `n12420762431` — The White Lighthouse, used as the northern Minaret of the Bride anchor.
+- `n12420762432` — Minaret of Qaitbay, southwest.
+- `n12420762433` — Minaret of Jesus, southeast; OSM records a 77 m height.
+
+The fourth point, `n12420762435`, carries a misleading English name tag of “Minaret of the Bride” but its Arabic name and Wikidata identity identify Qubbat al-Khazna (the Treasury Dome). It is therefore rendered as the courtyard treasury pavilion, not as a fourth minaret. The three tower silhouettes are architectural blockouts; only the Jesus Minaret's 77 m height is currently source-tagged. The Bride and Qaitbay heights are provisional visual estimates.
