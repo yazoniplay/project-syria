@@ -1,6 +1,6 @@
 # Umayyad Mosque — First Landmark Production Target
 
-Status: source-data and reconstruction specification  
+Status: source dataset prepared; browser architectural blockout v0.4 deployed  
 Location: Old City, Damascus, Syria  
 Anchor: 33.51139° N, 36.30667° E  
 OpenStreetMap monument way: 315255977
@@ -38,6 +38,32 @@ Sources:
 6. Courtyard treasury and other fixed courtyard structures.
 7. Surface materials: stone, marble, plaster, mosaic and metal details, based on documented current-condition references.
 8. Surrounding Old City context: actual streets, parcels, adjacent buildings and entrances from OSM.
+
+
+## Current implementation status
+
+The browser workbench at `web-demo/umayyad-mosque/` now renders a structural site blockout over the packaged, locally projected OSM context.
+
+Implemented as separate geometry groups/features:
+- Real outer enclosure footprint with four mapped entrance anchors and wall openings.
+- Courtyard plan at 122.5 m × 50 m with marble paving study.
+- Three-sided, two-level courtyard riwaq with rectangular north piers and round east/west supports.
+- Prayer hall plan at 136 m × 37 m, three east-west aisles, two arcade rows, upper arcade tier, pitched roof ranges, raised transept and dome.
+- Central qibla mihrab blockout and Saint John the Baptist shrine marker.
+- Three distinct minaret blockouts positioned from their mapped OSM anchors.
+- Qubbat al-Khazna / Treasury pavilion positioned from mapped OSM node `n12420762435`.
+- Clock and ablution pavilions, placed using the published plan relationship; exact coordinates are not available in the current extract.
+- Limestone, marble, roof-stone and mosaic-study textures.
+
+### Important OSM identity correction
+
+OSM node `n12420762435` is tagged with the English name “Minaret of the Bride” and `tower:type=minaret`, but its Arabic name is “Qubbat al-Khazna” and its Wikidata identifier is `Q7269646`. The point resolves to the Treasury Dome, so it is used as the Treasury location anchor and is excluded from the three-minaret model set. The actual northern minaret uses node `n12420762431` (“The White Lighthouse”).
+
+### Accuracy boundary
+
+The OSM source anchors the perimeter, streets, gates, nearby buildings, the three minaret locations and the Treasury location. The published plan controls the courtyard and prayer-hall dimensions. The clock pavilion and ablution feature are plan-position estimates. Most tower heights, column spacing, roof profiles, surface details and interior elevations remain schematic until verified against measured plans, elevations or a licensed survey. The page is an architectural blockout, not a finished or photogrammetric reconstruction.
+
+The current GitHub Pages workflow validates module syntax and deploys the page. It does not perform a full visual comparison or validate the 3D scene on a physical phone.
 
 ## Evidence and accuracy rules
 
