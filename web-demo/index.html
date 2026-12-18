@@ -202,6 +202,7 @@ tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);tankBody.castShadow
 const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;const treePlacements=[];
 const widthByType={motorway:17,motorway_link:12,trunk:14,trunk_link:10,primary:11,primary_link:8,secondary:9,secondary_link:7,tertiary:7,tertiary_link:6,residential:5.4,living_street:4.6,unclassified:4.6,service:3.5,footway:2.1,pedestrian:3.0,steps:1.8,cycleway:2.3,path:1.6};
 let roadCount=0,buildingCount=0;
+const seenBuildingFootprints=new Set();
 function ribbonGeometry(points,width,y){
   if(points.length<2)return null;
   const verts=[],uvs=[],idx=[];let distance=0;
@@ -307,6 +308,9 @@ function addBuildingFeature(feature){
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
     const radius=Math.max(...pts.map(p=>Math.hypot(p.x-center.x,p.z-center.z)));
     if(radius<1||radius>100)continue;
+    const footprintKey=[Math.round(center.x/1.5),Math.round(center.z/1.5),Math.round(radius/1.5)].join(':');
+    if(seenBuildingFootprints.has(footprintKey))continue;
+    seenBuildingFootprints.add(footprintKey);
     const shape=new THREE.Shape();
     pts.forEach((p,i)=>{const x=p.x-center.x,y=-(p.z-center.z);i?shape.lineTo(x,y):shape.moveTo(x,y)});
     shape.closePath();
@@ -315,8 +319,12 @@ function addBuildingFeature(feature){
     const levels=parseFloat(tags['building:levels']||'');
     const kind=String(tags.building||'yes');
     const floorHeight=['industrial','hangar','warehouse'].includes(kind)?4.8:
-      ['commercial','retail','university','college','hotel'].includes(kind)?3.7:3.05;
-    const floors=Math.max(1,Math.min(16,Number.isFinite(levels)&&levels>0?Math.round(levels):Math.round((rawH||8)/floorHeight)));
+      ['commercial','retail','university','college','hotel','office'].includes(kind)?3.7:3.05;
+    const footprintArea=Math.abs(pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z;},0))/2;
+    const inferredFloors=kind==='hotel'||kind==='office'?5:
+      kind==='university'||kind==='college'?4:
+      footprintArea>1100?4:footprintArea>420?3:footprintArea>150?2:1;
+    const floors=Math.max(1,Math.min(16,Number.isFinite(levels)&&levels>0?Math.round(levels):Number.isFinite(rawH)&&rawH>0?Math.round(rawH/floorHeight):inferredFloors));
     const height=Math.min(60,Math.max(3,Number.isFinite(rawH)&&rawH>0?rawH:floors*floorHeight));
     // Rooftop water tanks are common across Damascus residential blocks.
     // Add a restrained tank to a deterministic subset of larger roofs.
@@ -335,8 +343,8 @@ function addBuildingFeature(feature){
     // Facade windows have recessed dark glazing, pale surrounds and varied spacing.
     // (-dz,dx) points inward on a counter-clockwise ring (positive area in x/z) and outward
     // on a clockwise one, so pick the side from the ring's winding.
-    const area=pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z},0);
-    const side=area>0?-1:1;
+    const windingArea=pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z},0);
+    const side=windingArea>0?-1:1;
     // One readable entrance on the longest street-facing wall of each mapped footprint.
     let longest=-1,doorEdge=null;
     for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],len=Math.hypot(b.x-a.x,b.z-a.z);if(len>longest){longest=len;doorEdge={a,b,len};}}
@@ -354,7 +362,7 @@ function addBuildingFeature(feature){
     for(let i=0;i<pts.length-1;i++){
       const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
       if(len<3)continue;
-      const angle=Math.atan2(-dz,dx),steps=Math.min(5,Math.max(1,Math.floor(len/4.2)));
+      const angle=Math.atan2(-dz,dx),steps=Math.min(10,Math.max(1,Math.floor(len/3.1)));
       const nx=side*-dz/len,nz=side*dx/len;
       for(let floor=0;floor<floors;floor++){
         const wy=1.25+floor*3;
