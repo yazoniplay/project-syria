@@ -139,10 +139,6 @@ function addBuildingFeature(feature){
     const geo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
     geo.rotateX(-Math.PI/2);geo.translate(center.x,0,center.z);geo.computeVertexNormals();
     buildingBatches[materialIndex].push(geo);
-    // Flat roof slab and low parapet walls give the common Damascus roofline a real silhouette.
-    const roofShape=new THREE.Shape();pts.forEach((p,i)=>i?roofShape.lineTo(p.x-center.x,-(p.z-center.z)):roofShape.moveTo(p.x-center.x,-(p.z-center.z)));roofShape.closePath();
-    const roofGeo=new THREE.ShapeGeometry(roofShape);roofGeo.rotateX(-Math.PI/2);roofGeo.translate(center.x,height+.015,center.z);buildingBatches[materialIndex].push(roofGeo);
-    const parapetH=.72;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<2)continue;const box=new THREE.BoxGeometry(len,.72,.22);box.rotateY(-Math.atan2(dz,dx));box.translate((a.x+b.x)/2,height+parapetH/2,(a.z+b.z)/2);buildingBatches[materialIndex].push(box);}
     buildingCount++;
     // Facade windows have recessed dark glazing, pale surrounds and varied spacing.
     // (-dz,dx) points inward on a counter-clockwise ring (positive area in x/z) and outward
