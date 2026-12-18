@@ -70,3 +70,20 @@ def test_dem_rejects_geographic_target_crs(tmp_path: Path):
 
     with pytest.raises(ValueError, match="projected"):
         tile_elevation_raster(source_path, tmp_path / "out", target_crs="EPSG:4326")
+
+
+def test_dem_tiling_can_be_clipped_to_small_wgs84_area(tmp_path: Path):
+    source = tmp_path / "large-source.tif"
+    source_transform = from_bounds(36.0, 33.0, 37.0, 34.0, 120, 120)
+    with rasterio.open(
+        source, "w", driver="GTiff", height=120, width=120, count=1,
+        dtype="float32", crs="EPSG:4326", transform=source_transform, nodata=-9999.0,
+    ) as dataset:
+        dataset.write(np.full((120, 120), 500.0, dtype=np.float32), 1)
+    result = tile_elevation_raster(
+        source, tmp_path / "clipped", target_crs="EPSG:32637",
+        tile_size_m=1000, resolution_m=100,
+        clip_bbox_wgs84=(33.50, 36.25, 33.56, 36.32),
+    )
+    assert result["tile_count"] < 100
+    assert result["clip_bbox_wgs84"] == [33.50, 36.25, 33.56, 36.32]
