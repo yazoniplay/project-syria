@@ -45,7 +45,7 @@ Use a small bounding box around the first Damascus prototype area. Bounds are WG
 syria-geo fetch-osm --bbox "33.50,36.25,33.56,36.32" --output ./input/damascus-test.geojson
 ```
 
-The adapter fetches OSM nodes and ways from Overpass, retains OSM IDs and tags, and writes a neighbouring `.metadata.json` with the retrieval timestamp, Overpass endpoint, query bounds, ODbL license and attribution. It has a strict 0.15-degree maximum per side to prevent accidental large-area requests. Do not repeatedly poll Overpass or use it for country-scale downloads; use a suitable regional extract provider for that stage.
+The adapter fetches tagged OSM nodes and ways from Overpass, retains OSM IDs and tags, and writes a neighbouring `.metadata.json` with the retrieval timestamp, Overpass endpoint, query bounds, ODbL license and attribution. Closed ways use conservative area rules: explicit `area=yes` and common area tags become polygons, while `area=no` and coastlines remain lines. It has a strict 0.15-degree maximum per side to prevent accidental large-area requests. Do not repeatedly poll Overpass or use it for country-scale downloads; use a suitable regional extract provider for that stage.
 
 **Important limitations:** relations are currently excluded, so multipolygon buildings and other relation-based areas are not complete. Closed ways tagged as area features are emitted as polygons; other ways are lines. Review geometry and source coverage before treating the output as production data.
 
