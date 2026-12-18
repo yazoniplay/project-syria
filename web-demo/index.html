@@ -63,7 +63,7 @@ sun.shadow.mapSize.set(1024,1024);
 sun.shadow.camera.left=-180;sun.shadow.camera.right=180;
 sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
 sun.shadow.camera.near=.5;sun.shadow.camera.far=650;
-sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;
+sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
 const fill=new THREE.DirectionalLight(0xb9d8ef,.48);fill.position.set(90,65,-110);scene.add(fill);
 const groundGeo=new THREE.PlaneGeometry(1000,1000,100,100);
@@ -101,14 +101,14 @@ const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.1
 const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,55000);
 const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,12000);
 const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,12000);
-windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);
+windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);frameInstances.castShadow=true;windowInstances.castShadow=true;balconyInstances.castShadow=true;railInstances.castShadow=true;
 const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x477f91,roughness:.35,metalness:.08})};
 const trunkInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.22,2.3,7),new THREE.MeshStandardMaterial({color:0x65503a,roughness:1}),12000);
 const crownInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),new THREE.MeshStandardMaterial({color:0x526d43,roughness:1}),12000);
-trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInstances);
+trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInstances);trunkInstances.castShadow=true;crownInstances.castShadow=true;
 const tankBody=new THREE.InstancedMesh(new THREE.CylinderGeometry(.62,.68,1.25,8),new THREE.MeshStandardMaterial({color:0x687d83,roughness:.72}),5000);
 const tankTop=new THREE.InstancedMesh(new THREE.CylinderGeometry(.64,.64,.12,8),new THREE.MeshStandardMaterial({color:0x465b62,roughness:.7}),5000);
-tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);
+tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);tankBody.castShadow=true;tankTop.castShadow=true;
 const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;
 const widthByType={motorway:17,motorway_link:12,trunk:14,trunk_link:10,primary:11,primary_link:8,secondary:9,secondary_link:7,tertiary:7,tertiary_link:6,residential:5.4,living_street:4.6,unclassified:4.6,service:3.5,footway:2.1,pedestrian:3.0,steps:1.8,cycleway:2.3,path:1.6};
 let roadCount=0,buildingCount=0;
@@ -139,7 +139,7 @@ function addRoadMarkings(points,width,kind){
 function addRoad(points,width,kind){
   if(points.length<2)return;
   const pedestrian=['footway','path','pedestrian','steps','cycleway'].includes(kind);
-  const surface=ribbonGeometry(points,width,pedestrian?.037:.045);
+  const surface=ribbonGeometry(points,width,pedestrian ? .037 : .045);
   if(surface)(pedestrian?sidewalkBatches:roadBatches).push(surface);
   if(!pedestrian&&!['motorway','motorway_link','trunk'].includes(kind)){
     const left=offsetPath(points,width/2+.9),right=offsetPath(points,-(width/2+.9));
