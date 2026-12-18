@@ -127,6 +127,11 @@ const buildingBatches=buildingMats.map(()=>[]),roadBatches=[],sidewalkBatches=[]
 const windowMat=new THREE.MeshStandardMaterial({color:0x243b43,roughness:.22,metalness:.12});
 const frameMat=new THREE.MeshStandardMaterial({color:0xd9cbb4,roughness:.9});
 const balconyMat=new THREE.MeshStandardMaterial({color:0x786f63,roughness:.85});
+const doorMat=new THREE.MeshStandardMaterial({color:0x60432f,roughness:.9});
+const parapetMat=new THREE.MeshStandardMaterial({color:0xb8a991,roughness:1});
+const doorInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,2.2,.16),doorMat,5000);
+const parapetInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.48,.25),parapetMat,12000);
+doorInstances.count=0;parapetInstances.count=0;scene.add(doorInstances,parapetInstances);
 const parapetMat=new THREE.MeshStandardMaterial({color:0xb8a991,roughness:1});
 const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,55000);
 const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,55000);
@@ -300,6 +305,20 @@ function addBuildingFeature(feature){
     // on a clockwise one, so pick the side from the ring's winding.
     const area=pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z},0);
     const side=area>0?-1:1;
+    // One readable entrance on the longest street-facing wall of each mapped footprint.
+    let longest=-1,doorEdge=null;
+    for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],len=Math.hypot(b.x-a.x,b.z-a.z);if(len>longest){longest=len;doorEdge={a,b,len};}}
+    if(doorEdge&&longest>4&&doorInstances.count<doorInstances.instanceMatrix.count){
+      const {a,b,len}=doorEdge,dx=b.x-a.x,dz=b.z-a.z,nx=side*-dz/len,nz=side*dx/len;
+      const yaw=Math.atan2(-dz,dx)+(side<0?Math.PI:0);
+      _dummy.position.set((a.x+b.x)/2+nx*.13,1.12,(a.z+b.z)/2+nz*.13);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();doorInstances.setMatrixAt(doorInstances.count++,_dummy.matrix);
+    }
+    // Low parapets give flat Damascus rooftops a finished silhouette.
+    for(let i=0;i<pts.length-1;i++){
+      const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+      if(len<1.2||parapetInstances.count>=parapetInstances.instanceMatrix.count)continue;
+      _dummy.position.set((a.x+b.x)/2,height+.24,(a.z+b.z)/2);_dummy.rotation.set(0,Math.atan2(-dz,dx),0);_dummy.scale.set(len,1,1);_dummy.updateMatrix();parapetInstances.setMatrixAt(parapetInstances.count++,_dummy.matrix);
+    }
     for(let i=0;i<pts.length-1;i++){
       const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
       if(len<3)continue;
@@ -601,6 +620,8 @@ async function load(){
     }
     tankBody.instanceMatrix.needsUpdate=true;tankTop.instanceMatrix.needsUpdate=true;
     windowInstances.instanceMatrix.needsUpdate=true;frameInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;railInstances.instanceMatrix.needsUpdate=true;
+    doorInstances.instanceMatrix.needsUpdate=true;parapetInstances.instanceMatrix.needsUpdate=true;
+    doorInstances.computeBoundingSphere();parapetInstances.computeBoundingSphere();
     trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
     for(const inst of [lampPoleInstances,lampArmInstances,lampHeadInstances,lampGlowInstances]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
     if(!buildingCount&&!roadCount)throw Error('The packaged tile contains no supported roads or buildings');
