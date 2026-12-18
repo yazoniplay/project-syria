@@ -101,7 +101,7 @@ const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.1
 const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,55000);
 const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,12000);
 const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,12000);
-windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);frameInstances.castShadow=true;windowInstances.castShadow=true;balconyInstances.castShadow=true;railInstances.castShadow=true;
+windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);
 const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x477f91,roughness:.35,metalness:.08})};
 const trunkInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.22,2.3,7),new THREE.MeshStandardMaterial({color:0x65503a,roughness:1}),12000);
 const crownInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),new THREE.MeshStandardMaterial({color:0x526d43,roughness:1}),12000);
