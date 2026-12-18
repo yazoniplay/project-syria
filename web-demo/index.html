@@ -379,20 +379,24 @@ function addFountains(points){
 }
 function pointInPoly(x,z,pts){let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if(((a.z>z)!==(b.z>z))&&(x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x))inside=!inside;}return inside;}
 const TREE_ASSETS=[
-  {id:'plane',url:'https://tevy.dev/models/plane-tree/v1/lod2.glb',baseScale:.52},
-  {id:'olive',url:'https://tevy.dev/models/olive-tree/v1/lod2.glb',baseScale:.92},
-  {id:'cypress',url:'https://tevy.dev/models/italian-cypress-mature/v1/lod2.glb',baseScale:.56}
+  {id:'plane',url:'https://tevy.dev/models/plane-tree/v1/lod1.glb',baseScale:.52},
+  {id:'olive',url:'https://tevy.dev/models/olive-tree/v1/lod1.glb',baseScale:.92},
+  {id:'cypress',url:'https://tevy.dev/models/italian-cypress-mature/v1/lod1.glb',baseScale:.56}
 ];
 function addTree(x,z,scale=1){if(treePlacements.length>=1200)return;treePlacements.push({x,z,scale,rotation:Math.sin(x*12.9898+z*78.233)*Math.PI});treeCount=treePlacements.length;}
 async function buildVegetation(){
   if(!treePlacements.length)return;
   status.textContent='Loading detailed Damascus vegetation…';
   const loader=new GLTFLoader();
-  const loaded=await Promise.all(TREE_ASSETS.map(async asset=>({ ...asset,root:(await loader.loadAsync(asset.url)).scene })));
+  const loaded=(await Promise.all(TREE_ASSETS.map(async asset=>{try{return {...asset,root:(await loader.loadAsync(asset.url)).scene};}catch(error){console.warn('Vegetation asset failed:',asset.id,error);return null;}}))).filter(Boolean);
+  if(!loaded.length){console.warn('No external vegetation assets could be loaded.');return;}
   const groups=loaded.map(asset=>({asset,placements:[]}));
+  const weight=a=>a.id==='plane'?.64:a.id==='olive'?.23:.13;
+  const totalWeight=loaded.reduce((sum,a)=>sum+weight(a),0);
   for(const p of treePlacements){
-    const r=Math.abs(Math.sin(p.x*12.9898+p.z*78.233));
-    const group=groups[r<.64?0:r<.87?1:2];
+    let roll=Math.abs(Math.sin(p.x*12.9898+p.z*78.233))*totalWeight;
+    let group=groups[0];
+    for(const candidate of groups){roll-=weight(candidate.asset);if(roll<=0){group=candidate;break;}}
     group.placements.push({...p,scale:p.scale*group.asset.baseScale});
   }
   for(const group of groups){
