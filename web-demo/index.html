@@ -38,13 +38,17 @@ scene.fog=new THREE.Fog(HAZE.day,FOG_NEAR,FOG_FAR);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,1800);
 camera.position.set(-30,1.8,12);
 const isSmallScreen=matchMedia('(max-width: 800px)').matches;
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?1.5:2));
+const renderer=new THREE.WebGLRenderer({antialias:!isSmallScreen,powerPreference:'high-performance'});
+// Keep fill-rate under control: high-DPI canvases were rendering 2–4x the needed pixels.
+renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?1.0:1.35));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.18;
-renderer.shadowMap.enabled=true;
+// The scene contains hundreds of detailed buildings and vegetation instances.
+// A full shadow-map pass for all of them is a major frame-time bottleneck.
+renderer.shadowMap.enabled=false;
+sun.castShadow=false;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 host.appendChild(renderer.domElement);
 const hemi=new THREE.HemisphereLight(0xe0edfa,0x766a59,1.25);scene.add(hemi);
@@ -60,7 +64,7 @@ scene.add(sun);
 const horizon=createHorizon({sunPosition:sun.position});
 const fill=new THREE.DirectionalLight(0xbdd9ec,.38);fill.position.set(90,65,-110);scene.add(fill);
 const nightLights=[];let nightMode=false;const lightingButton=document.querySelector('#lighting');
-const groundGeo=new THREE.PlaneGeometry(1000,1000,200,200);
+const groundGeo=new THREE.PlaneGeometry(1000,1000,64,64);
 groundGeo.rotateX(-Math.PI/2);
 const gp=groundGeo.attributes.position, groundColors=[];
 for(let i=0;i<gp.count;i++){
@@ -447,8 +451,7 @@ function addLandmarkBuildings(data){
     if(g.type==='Polygon')rings=[g.coordinates?.[0]];
     else if(g.type==='MultiPolygon')rings=g.coordinates.map(poly=>poly?.[0]);
     else return null;
-    let best=null,bestArea=0;
-    for(const ring of rings){
+    let best=null,bestArea=0;    for(const ring of rings){
       if(!ring||ring.length<4)continue;
       const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
       let twice=0,cx=0,cz=0;
@@ -897,8 +900,7 @@ async function buildSquareFurniture(feature){
   return batches?placements.length:0;
 }
 function plantParkTrees(pts,wanted){
-  const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z));
-  let placed=0,seed=Math.abs(Math.floor(minX*13+minZ*7))+1;
+  const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z));  let placed=0,seed=Math.abs(Math.floor(minX*13+minZ*7))+1;
   for(let tries=0;tries<wanted*12&&placed<wanted;tries++){
     seed=(seed*1664525+1013904223)>>>0;const rx=seed/4294967296;
     seed=(seed*1664525+1013904223)>>>0;const rz=seed/4294967296;
@@ -1297,8 +1299,7 @@ async function load(){
     buildingFeatures.sort((a,b)=>rankBuildingGeometry(a)-rankBuildingGeometry(b));
     for(const feature of buildingFeatures)addBuildingFeature(feature);
 
-    const fountainPoints=[];
-    for(const f of data.features){
+    const fountainPoints=[];    for(const f of data.features){
       const p=f.properties||{},g=f.geometry;
       if(p.building)continue;
       if(p.highway==='street_lamp'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addStreetLamp(q.x,q.z,0);}
@@ -1351,6 +1352,19 @@ async function load(){
   }
 }
 await load();
+// Spatially index building footprints so player collision checks only inspect nearby buildings.
+// The previous implementation scanned every footprint on every movement frame.
+const collisionGrid=new Map(),collisionCellSize=32;
+const collisionKey=(x,z)=>Math.floor(x/collisionCellSize)+','+Math.floor(z/collisionCellSize);
+for(const building of buildingColliders){
+  const minX=Math.floor(building.minX/collisionCellSize),maxX=Math.floor(building.maxX/collisionCellSize);
+  const minZ=Math.floor(building.minZ/collisionCellSize),maxZ=Math.floor(building.maxZ/collisionCellSize);
+  for(let gx=minX;gx<=maxX;gx++)for(let gz=minZ;gz<=maxZ;gz++){
+    const key=collisionKey(gx*collisionCellSize,gz*collisionCellSize);
+    if(!collisionGrid.has(key))collisionGrid.set(key,[]);
+    collisionGrid.get(key).push(building);
+  }
+}
 function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='KeyF'&&!e.repeat)setFlying(!flying)});addEventListener('keyup',e=>keys[e.code]=false);
@@ -1404,7 +1418,8 @@ const playerVelocity=new THREE.Vector3(),forward=new THREE.Vector3(),right=new T
 const playerRadius=.48,playerSpeed=7.2,sprintSpeed=12.8,flySpeed=16,gravity=21,jumpSpeed=8.2;
 function blockedAt(x,z){
  if(x<-680||x>680||z<-600||z>600)return true;
- for(const b of buildingColliders){
+ const candidates=collisionGrid.get(collisionKey(x,z))||[];
+ for(const b of candidates){
   if(x+playerRadius<b.minX||x-playerRadius>b.maxX||z+playerRadius<b.minZ||z-playerRadius>b.maxZ)continue;
   if(pointInPoly(x,z,b.pts))return true;
   for(let i=0;i<b.pts.length-1;i++){
