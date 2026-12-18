@@ -122,6 +122,28 @@ jobs:
           else
             echo "Umayyad Square map is already stored in the repository."
           fi
+      - name: Fetch CC0 PBR asphalt and paving materials
+        continue-on-error: true
+        run: |
+          set -e
+          mkdir -p /tmp/project-syria-pbr web-demo/assets/materials/asphalt web-demo/assets/materials/paving
+          curl -L --fail --retry 2 --retry-delay 2 'https://ambientcg.com/get?file=Asphalt033_1K-JPG.zip' -o /tmp/project-syria-pbr/asphalt.zip
+          curl -L --fail --retry 2 --retry-delay 2 'https://ambientcg.com/get?file=PavingStones152_1K-JPG.zip' -o /tmp/project-syria-pbr/paving.zip
+          mkdir -p /tmp/project-syria-pbr/asphalt /tmp/project-syria-pbr/paving
+          unzip -oq /tmp/project-syria-pbr/asphalt.zip -d /tmp/project-syria-pbr/asphalt
+          unzip -oq /tmp/project-syria-pbr/paving.zip -d /tmp/project-syria-pbr/paving
+          for material in asphalt paving; do
+            source="/tmp/project-syria-pbr/$material"
+            for map in Color NormalGL Roughness; do
+              file=$(find "$source" -type f -iname "*_$map.jpg" -print -quit)
+              if [ -n "$file" ]; then
+                target="$map.jpg"
+                case "$map" in Color) target=color.jpg ;; NormalGL) target=normal.jpg ;; Roughness) target=roughness.jpg ;; esac
+                cp "$file" "web-demo/assets/materials/$material/$target"
+              fi
+            done
+          done
+          find web-demo/assets/materials -type f -printf '%p %k KB\\n'
       - uses: actions/configure-pages@v5
       # Each fresh workflow run creates exactly one github-pages artifact.
       - uses: actions/upload-pages-artifact@v3
