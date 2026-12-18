@@ -1418,8 +1418,13 @@ const playerVelocity=new THREE.Vector3(),forward=new THREE.Vector3(),right=new T
 const playerRadius=.48,playerSpeed=7.2,sprintSpeed=12.8,flySpeed=16,gravity=21,jumpSpeed=8.2;
 function blockedAt(x,z){
  if(x<-680||x>680||z<-600||z>600)return true;
- const candidates=collisionGrid.get(collisionKey(x,z))||[];
- for(const b of candidates){
+ const candidates=[];
+ for(let gx=-1;gx<=1;gx++)for(let gz=-1;gz<=1;gz++){
+  const nearby=collisionGrid.get(collisionKey(x+gx*collisionCellSize,z+gz*collisionCellSize));
+  if(nearby)candidates.push(...nearby);
+ }
+ for(const building of candidates){
+  const b=building;
   if(x+playerRadius<b.minX||x-playerRadius>b.maxX||z+playerRadius<b.minZ||z-playerRadius>b.maxZ)continue;
   if(pointInPoly(x,z,b.pts))return true;
   for(let i=0;i<b.pts.length-1;i++){
