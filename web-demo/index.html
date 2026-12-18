@@ -148,6 +148,14 @@ async function loadPBRTextures(){
     safe('asphalt/color.jpg'),safe('asphalt/normal.jpg'),safe('asphalt/roughness.jpg'),
     safe('paving/color.jpg'),safe('paving/normal.jpg'),safe('paving/roughness.jpg')
   ]);
+  const fallbackTexture=(kind)=>{
+    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;const ctx=canvas.getContext('2d');
+    if(kind==='asphalt'){ctx.fillStyle='#414447';ctx.fillRect(0,0,512,512);let seed=918273;for(let i=0;i<36000;i++){seed=(seed*1664525+1013904223)>>>0;const x=seed&511;seed=(seed*1664525+1013904223)>>>0;const y=seed&511;ctx.fillStyle=(seed&1)?'rgba(210,210,205,.13)':'rgba(8,9,10,.22)';ctx.fillRect(x,y,1+(seed&2),1+(seed&2));}}
+    else{ctx.fillStyle='#b8ad99';ctx.fillRect(0,0,512,512);for(let y=0;y<512;y+=64)for(let x=0;x<512;x+=96){const ox=(Math.floor(y/64)%2)*48;ctx.fillStyle='#c9beaa';ctx.fillRect(x+ox+2,y+2,91,59);ctx.strokeStyle='#827967';ctx.lineWidth=3;ctx.strokeRect(x+ox+2,y+2,91,59);}}
+    const t=new THREE.CanvasTexture(canvas);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
+  };
+  if(!asphaltColor)roadMat.map=fallbackTexture('asphalt');
+  if(!pavingColor){const p=fallbackTexture('paving');sidewalkMat.map=p.clone();squarePavingMat.map=p.clone();squarePavingMat.map.repeat.set(7,7);}
   if(asphaltColor){asphaltColor.repeat.set(1,1);roadMat.map=asphaltColor;}
   if(asphaltNormal){asphaltNormal.repeat.set(1,1);roadMat.normalMap=asphaltNormal;roadMat.normalScale.set(.7,.7);}
   if(asphaltRough){asphaltRough.repeat.set(1,1);roadMat.roughnessMap=asphaltRough;}
@@ -405,7 +413,21 @@ async function buildVegetation(){
   status.textContent='Loading detailed Damascus vegetation…';
   const loader=new GLTFLoader();
   const loaded=(await Promise.all(TREE_ASSETS.map(async asset=>{try{return {...asset,root:(await loader.loadAsync(asset.url)).scene};}catch(error){console.warn('Vegetation asset failed:',asset.id,error);return null;}}))).filter(Boolean);
-  if(!loaded.length){console.warn('No external vegetation assets could be loaded.');return;}
+  if(!loaded.length){
+    console.warn('Using built-in tree models because external assets failed.');
+    const bark=new THREE.MeshStandardMaterial({color:0x59432f,roughness:1}),leaves=new THREE.MeshStandardMaterial({color:0x587247,roughness:1});
+    const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.27,3.8,9),bark,treePlacements.length);
+    const crown=new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,8),leaves,treePlacements.length*5);
+    for(let i=0;i<treePlacements.length;i++){const p=treePlacements[i],s=p.scale;
+      _dummy.position.set(p.x,1.9*s,p.z);_dummy.rotation.set(0,p.rotation,0);_dummy.scale.set(s,s,s);_dummy.updateMatrix();trunk.setMatrixAt(i,_dummy.matrix);
+      for(let j=0;j<5;j++){const a=j*Math.PI*2/5+(i%7)*.13,r=j===0?0:1.05*s;
+        _dummy.position.set(p.x+Math.cos(a)*r,(j===0?3.7:3.15+(j%2)*.75)*s,p.z+Math.sin(a)*r);
+        _dummy.rotation.set(0,0,0);_dummy.scale.set((j===0?1.55:1.15)*s,(j===0?1.35:1.05)*s,(j===0?1.45:1.1)*s);_dummy.updateMatrix();crown.setMatrixAt(i*5+j,_dummy.matrix);
+      }
+    }
+    trunk.instanceMatrix.needsUpdate=true;crown.instanceMatrix.needsUpdate=true;trunk.computeBoundingSphere();crown.computeBoundingSphere();scene.add(trunk,crown);
+    treeCount=treePlacements.length;return;
+  }
   const groups=loaded.map(asset=>({asset,placements:[]}));
   const weight=a=>a.id==='plane'?.64:a.id==='olive'?.23:.13;
   const totalWeight=loaded.reduce((sum,a)=>sum+weight(a),0);
@@ -442,7 +464,18 @@ async function buildSquareFurniture(feature){
   const loader=new GLTFLoader();
   let root;
   try{root=(await loader.loadAsync('https://grab3d.com/dl/street-planter/street-planter.glb')).scene;}
-  catch(error){console.warn('Street planter asset could not be loaded:',error);return 0;}
+  catch(error){
+    console.warn('Street planter model unavailable; using built-in planters:',error);
+    const rings=feature.geometry?.type==='Polygon'?[feature.geometry.coordinates]:feature.geometry?.type==='MultiPolygon'?feature.geometry.coordinates:[];
+    const pts=rings.flatMap(poly=>(poly?.[0]||[]).map(([lon,lat])=>toLocal(lat,lon)));if(pts.length<4)return 0;
+    const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z)),cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
+    const stone=new THREE.MeshStandardMaterial({color:0xa99f8d,roughness:.92}),green=new THREE.MeshStandardMaterial({color:0x587247,roughness:1});
+    const placements=Array.from({length:16},(_,i)=>{const a=i*Math.PI*2/16;return{x:cx+Math.cos(a)*31,z:cz+Math.sin(a)*31,r:a};});
+    const planters=new THREE.InstancedMesh(new THREE.BoxGeometry(2.8,.9,1.35),stone,16),shrubs=new THREE.InstancedMesh(new THREE.SphereGeometry(.55,9,7),green,64);
+    for(let i=0;i<16;i++){const p=placements[i];_dummy.position.set(p.x,.48,p.z);_dummy.rotation.set(0,p.r,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();planters.setMatrixAt(i,_dummy.matrix);
+      for(let j=0;j<4;j++){const a=j*Math.PI/2+i*.37;_dummy.position.set(p.x+Math.cos(a)*.65,1.15,p.z+Math.sin(a)*.28);_dummy.rotation.set(0,0,0);_dummy.scale.set(.7,.55,.55);_dummy.updateMatrix();shrubs.setMatrixAt(i*4+j,_dummy.matrix);}}
+    planters.instanceMatrix.needsUpdate=true;shrubs.instanceMatrix.needsUpdate=true;planters.computeBoundingSphere();shrubs.computeBoundingSphere();scene.add(planters,shrubs);return 16;
+  }
   root.updateMatrixWorld(true);
   const bounds=new THREE.Box3().setFromObject(root),size=new THREE.Vector3();bounds.getSize(size);
   const groundOffset=-bounds.min.y;
