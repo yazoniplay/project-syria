@@ -240,7 +240,7 @@ async function load(){
     for(let i=0;i<buildingBatches.length;i++){
       if(buildingBatches[i].length){
         const merged=mergeGeometries(buildingBatches[i],false);
-        if(merged){merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,buildingMats[i]);mesh.material=[roofMats[i],buildingMats[i]];scene.add(mesh);}
+        if(merged){merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,buildingMats[i]);scene.add(mesh);}
       }
     }
     if(roadBatches.length){
