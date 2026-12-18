@@ -9,7 +9,7 @@ from typing import Any
 
 from pyproj import CRS
 from rasterio.enums import Resampling
-from rasterio.transform import from_bounds
+from rasterio.transform import from_origin
 from rasterio.warp import reproject
 
 
@@ -51,7 +51,17 @@ def export_unreal_heightmap(
 
         bounds = tuple(source.bounds)
         destination = np.full((size, size), np.nan, dtype=np.float32)
-        destination_transform = from_bounds(*bounds, size, size)
+        spacing_x = (bounds[2] - bounds[0]) / (size - 1)
+        spacing_y = (bounds[3] - bounds[1]) / (size - 1)
+        # Raster pixels are sampled at cell centres. Expand the raster bounds
+        # by half a sample so the first and last sample centres land exactly
+        # on the projected tile edges, matching Unreal Landscape vertices.
+        destination_transform = from_origin(
+            bounds[0] - spacing_x / 2,
+            bounds[3] + spacing_y / 2,
+            spacing_x,
+            spacing_y,
+        )
         reproject(
             source=rasterio.band(source, 1),
             destination=destination,
@@ -100,8 +110,8 @@ def export_unreal_heightmap(
             "elevation_range_m": [min_elevation_m, max_elevation_m],
             "observed_elevation_range_m": [observed_min, observed_max],
             "sample_spacing_m": [
-                (bounds[2] - bounds[0]) / (size - 1),
-                (bounds[3] - bounds[1]) / (size - 1),
+                spacing_x,
+                spacing_y,
             ],
             "unreal_landscape_z_scale": (
                 (max_elevation_m - min_elevation_m) * 100.0 / 512.0
