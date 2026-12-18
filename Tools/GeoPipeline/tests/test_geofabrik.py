@@ -20,7 +20,7 @@ def test_download_streams_pbf_and_writes_sha256_provenance(monkeypatch, tmp_path
     monkeypatch.setattr(geofabrik.urllib.request, "urlopen", fake_urlopen)
     output = tmp_path / "syria-latest.osm.pbf"
     result = fetch_geofabrik_syria(output, retries=0)
-    metadata = json.loads(output.with_suffix(".osm.pbf.metadata.json").read_text())
+    metadata = json.loads(Path(str(output) + ".metadata.json").read_text())
     assert output.read_bytes() == b"pbf-data"
     assert result["size_bytes"] == 8
     assert result["sha256"] == metadata["sha256"]
