@@ -36,7 +36,7 @@ const gp=groundGeo.attributes.position, groundColors=[];
 for(let i=0;i<gp.count;i++){
   const x=gp.getX(i),z=gp.getZ(i);
   const n=Math.sin(x*.018)*.55+Math.cos(z*.014)*.42+Math.sin((x+z)*.009)*.35;
-  gp.setY(i,-.8+n*1.25);
+  gp.setY(i,-.12+n*.08);
   const c=new THREE.Color().setRGB(.58+n*.018,.57+n*.016,.45+n*.012);
   groundColors.push(c.r,c.g,c.b);
 }
@@ -118,7 +118,7 @@ function addLandPolygon(feature,kind){
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
     const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),landMaterials[kind]||landMaterials.residential);
-    mesh.rotation.x=-Math.PI/2;mesh.position.y=-.035;scene.add(mesh);greenCount++;
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=-.055;scene.add(mesh);greenCount++;
     if(kind==='park'||kind==='garden')plantParkTrees(pts,kind==='park'?12:5);
   }
 }
@@ -140,7 +140,12 @@ function plantParkTrees(pts,wanted){
 }
 function addWaterway(feature){
   const g=feature.geometry,lines=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
-  for(const line of lines){const pts=line.map(([lon,lat])=>toLocal(lat,lon));addRoad(pts,feature.properties?.waterway==='river'?5:2);roadCount++;}
+  for(const line of lines){
+    const pts=line.map(([lon,lat])=>toLocal(lat,lon));if(pts.length<2)continue;
+    const verts=[],idx=[],width=feature.properties?.waterway==='river'?5:2;
+    for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(pts[i].x+nx,.018,pts[i].z+nz,pts[i].x-nx,.018,pts[i].z-nz);if(i<pts.length-1){const n=i*2;idx.push(n,n+1,n+2,n+1,n+3,n+2)}}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();scene.add(new THREE.Mesh(geo,landMaterials.water));roadCount++;
+  }
 }
 function addRoadFeature(feature){
   const g=feature.geometry,tag=feature.properties?.highway;
@@ -173,7 +178,7 @@ async function load(){
     windowInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;
     trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
     if(!buildingCount&&!roadCount)throw Error('The packaged tile contains no supported roads or buildings');
-    status.textContent=buildingCount.toLocaleString()+' buildings · '+roadCount.toLocaleString()+' roads';
+    status.textContent=buildingCount.toLocaleString()+' buildings · '+roadCount.toLocaleString()+' roads · '+treeCount.toLocaleString()+' trees';
     hint.textContent='Tap and drag to explore';
     setTimeout(()=>hint.style.opacity='0',4000);
   } catch(e) {
