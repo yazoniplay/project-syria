@@ -6,13 +6,13 @@
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18221f;color:#f2eee4;font-family:Inter,system-ui,Arial,sans-serif}#view{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}
 #top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}.panel{background:#15201ddd;border:1px solid #ffffff20;border-radius:13px;padding:10px 12px;backdrop-filter:blur(14px);box-shadow:0 6px 24px #0005}.brand{font-weight:780;letter-spacing:.04em;font-size:13px}.sub{font-size:11px;color:#c5c1b4;margin-top:3px}.status{font-size:11px;color:#d9d4c7;text-align:right;max-width:52vw;line-height:1.45}
-#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:#fff9;pointer-events:none;text-align:center;max-width:80vw}#controls{position:fixed;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:#ffffff12;border:1px solid #ffffff35;touch-action:none}#stick{position:absolute;width:50px;height:50px;left:36px;top:36px;border-radius:50%;background:#dce7dfaa;border:1px solid #fff8}#look{position:fixed;right:0;bottom:0;width:55vw;height:60vh;touch-action:none}
-#legend{position:fixed;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:220px;background:#15201ddd;border:1px solid #ffffff20;border-radius:12px;padding:9px 11px;font-size:10px;line-height:1.5;color:#d9d4c7;pointer-events:none}#legend b{color:#fff}#footer{position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:9px;color:#d4dfdba8;white-space:nowrap;background:#15201db8;padding:5px 8px;border-radius:7px;pointer-events:auto}#footer a{color:inherit}@media(min-width:850px){#controls,#look{display:none}#footer:after{content:' · WASD move · drag to look'}}
+#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:12px;color:#fff9;pointer-events:none;text-align:center;max-width:80vw}#controls{position:fixed;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:#ffffff12;border:1px solid #ffffff35;touch-action:none}#jump{position:fixed;right:24px;bottom:calc(28px + env(safe-area-inset-bottom));width:66px;height:66px;border-radius:50%;border:1px solid #ffffff55;background:#15201ddd;color:#fff;font-weight:800;letter-spacing:.06em;touch-action:none;box-shadow:0 5px 18px #0005}#stick{position:absolute;width:50px;height:50px;left:36px;top:36px;border-radius:50%;background:#dce7dfaa;border:1px solid #fff8}#look{position:fixed;right:0;bottom:0;width:55vw;height:60vh;touch-action:none}
+#legend{position:fixed;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:220px;background:#15201ddd;border:1px solid #ffffff20;border-radius:12px;padding:9px 11px;font-size:10px;line-height:1.5;color:#d9d4c7;pointer-events:none}#legend b{color:#fff}#footer{position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:9px;color:#d4dfdba8;white-space:nowrap;background:#15201db8;padding:5px 8px;border-radius:7px;pointer-events:auto}#footer a{color:inherit}@media(min-width:850px){#controls,#look{display:none}#footer:after{content:' · WASD move · Shift run · Space jump · drag to look'}}
 </style>
 </head>
 <body><div id="view"></div>
-<div id="top"><div class="panel"><div class="brand">PROJECT SYRIA / LANDMARK 001</div><div class="sub">GREAT UMAYYAD MOSQUE · DAMASCUS</div></div><div class="panel status" id="status">Loading real site geometry…</div></div>
-<div id="hint">Loading mapped mosque footprint and Old City context…</div><div id="controls"><div id="stick"></div></div><div id="look"></div>
+<div id="top"><div class="panel"><div class="brand">PROJECT SYRIA / LANDMARK 001</div><div class="sub">GREAT UMAYYAD MOSQUE · DAMASCUS</div></div><div class="panel status" id="status">Loading Damascus streets and the mosque…</div></div>
+<div id="hint">Loading mapped Old Damascus…</div><div id="controls"><div id="stick"></div></div><button id="jump" type="button">JUMP</button><div id="look"></div>
 <div id="legend"><b>Architectural blockout · v0.4</b><br>The Treasury is placed from its Qubbat al-Khazna OSM node. Clock and ablution pavilions are plan-position blockouts; minaret and dome elevations remain schematic except where sourced.</div>
 <div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · local projected metres · ODbL</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
@@ -47,7 +47,32 @@ function makeMosaicTexture(){
 const mosaicMap=makeMosaicTexture();
 mat.stone.map=makeStoneTexture('#bdb098',19);mat.wall.map=makeStoneTexture('#b9aa92',47);mat.column.map=makeStoneTexture('#d3c4a8',91);mat.roof.map=makeStoneTexture('#817a6d',123);mat.court.map=makeMarbleTexture();
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(720,620),mat.ground);ground.rotation.x=-Math.PI/2;ground.position.y=-.35;ground.receiveShadow=true;scene.add(ground);
-let active=scene;const buildingGeos=[],roofGeos=[],roadGeos=[];
+let active=scene;
+const buildingGeos=[],roofGeos=[],roadGeos=[],pathGeos=[],sidewalkGeos=[],curbGeos=[],buildingColliders=[];
+const windowMaterial=new THREE.MeshStandardMaterial({color:0x263b40,roughness:.28,metalness:.08});
+const frameMaterial=new THREE.MeshStandardMaterial({color:0xd8c8ae,roughness:.88});
+const balconyMaterial=new THREE.MeshStandardMaterial({color:0x756b5e,roughness:.9});
+const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.02,1.18,.13),windowMaterial,42000);
+const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.32,1.5,.16),frameMaterial,42000);
+const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMaterial,6500);
+windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;
+scene.add(frameInstances,windowInstances,balconyInstances);
+const treeTrunkMaterial=new THREE.MeshStandardMaterial({color:0x66503a,roughness:1});
+const treeLeafMaterials=[0x526d43,0x61794b,0x718356,0x465f3e].map(color=>new THREE.MeshStandardMaterial({color,roughness:1}));
+const treeTrunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.13,.22,2.1,7),treeTrunkMaterial,420);
+const treeCrowns=treeLeafMaterials.map(m=>new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),m,420));
+treeTrunks.count=0;treeCrowns.forEach(m=>m.count=0);scene.add(treeTrunks,...treeCrowns);
+const instanceDummy=new THREE.Object3D();
+function addTreeAt(x,z,scale=1,variant=0){
+  if(treeTrunks.count>=treeTrunks.instanceMatrix.count)return;
+  instanceDummy.position.set(x,1.05*scale,z);instanceDummy.scale.set(scale,scale,scale);instanceDummy.rotation.set(0,variant*.71,0);instanceDummy.updateMatrix();treeTrunks.setMatrixAt(treeTrunks.count++,instanceDummy.matrix);
+  const crown=treeCrowns[variant%treeCrowns.length],idx=crown.count;
+  instanceDummy.position.set(x,2.55*scale,z);instanceDummy.scale.set(1.35*scale,1.5*scale,1.35*scale);instanceDummy.updateMatrix();crown.setMatrixAt(idx,instanceDummy.matrix);crown.count++;
+}
+function pointInRing(x,y,ring){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))inside=!inside;}return inside;}
+function offsetLine(coords,offset){
+  return coords.map((p,i)=>{const a=coords[Math.max(0,i-1)],b=coords[Math.min(coords.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;return[p[0]-dy/len*offset,p[1]+dx/len*offset];});
+}
 function shapeFrom(r){if(!r||r.length<4)return null;const s=new THREE.Shape();r.forEach((p,i)=>i?s.lineTo(p[0],p[1]):s.moveTo(p[0],p[1]));s.closePath();return s;}
 function polys(g){if(!g)return[];if(g.type==='Polygon')return[g.coordinates];if(g.type==='MultiPolygon')return g.coordinates;if(g.type==='GeometryCollection')return g.geometries.flatMap(polys);if(g.type==='LineString'||g.type==='MultiLineString'){const ls=g.type==='LineString'?[g.coordinates]:g.coordinates;return ls.filter(r=>r.length>3).map(r=>[r[0][0]===r.at(-1)[0]&&r[0][1]===r.at(-1)[1]?r:[...r,r[0]]]);}return[];}
 function lineList(g){if(!g)return[];if(g.type==='LineString')return[g.coordinates];if(g.type==='MultiLineString')return g.coordinates;if(g.type==='GeometryCollection')return g.geometries.flatMap(lineList);return[];}
@@ -84,7 +109,7 @@ function arcadeZ(x,a,b,step=7.2,h=7){
   zs.forEach(z=>column(x,z,h,.5));for(let i=1;i<zs.length;i++)arch(x,zs[i-1],x,zs[i],h,1.55,.48);
   upperArcadeZ(x,zs,h+2.8);
 }
-function roadRibbon(coords,width){if(coords.length<2)return;const pos=[],idx=[];for(let i=0;i<coords.length;i++){const a=coords[Math.max(0,i-1)],b=coords[Math.min(coords.length-1,i+1)],dx=b[0]-a[0],dz=-(b[1]-a[1]),l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2,x=coords[i][0],z=-coords[i][1];pos.push(x+nx,.035,z+nz,x-nx,.035,z-nz);if(i<coords.length-1){const k=i*2;idx.push(k,k+2,k+1,k+1,k+2,k+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();roadGeos.push(g);}
+function roadRibbon(coords,width,target=roadGeos,y=.045){if(coords.length<2)return;const pos=[],idx=[];for(let i=0;i<coords.length;i++){const a=coords[Math.max(0,i-1)],b=coords[Math.min(coords.length-1,i+1)],dx=b[0]-a[0],dz=-(b[1]-a[1]),l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2,x=coords[i][0],z=-coords[i][1];pos.push(x+nx,y,z+nz,x-nx,y,z-nz);if(i<coords.length-1){const k=i*2;idx.push(k,k+2,k+1,k+1,k+2,k+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();target.push(g);}
 function roadWidth(k){return({motorway:15,trunk:13,primary:10,secondary:8,tertiary:6,residential:5,unclassified:4.5,service:3.4,living_street:4,footway:1.8,pedestrian:2.8,path:1.5,steps:1.6})[k]||3.2;}
 function gableRoofX(length,width,rise,x,y,z,material=mat.roof){
  const e=width/2;
@@ -251,24 +276,133 @@ function addMosque(feature,inner,minarets,treasury,gates,saintJohn){
   for(const item of minarets)addMinaret(item.feature,item.kind);
   for(const gate of gates)addGate(gate.feature,gate.side);
 }
-function addBuilding(f){const p=f.properties||{};if(!p.building&&!p['building:part'])return;if(f.id==='a630511954'||f.id==='w315255977')return;for(const poly of polys(f.geometry)){const g=extrude(poly,1);if(!g)continue;const raw=parseFloat(String(p.height||'').replace(/m/gi,'')),lv=parseFloat(p['building:levels']||''),h=Number.isFinite(raw)&&raw>0?Math.min(raw,45):Number.isFinite(lv)&&lv>0?Math.min(lv*3.1,45):5.5;g.scale(1,h,1);buildingGeos.push(g);const roof=new THREE.ShapeGeometry(shapeFrom(poly[0]));roof.rotateX(-Math.PI/2);roof.translate(0,h,0);roofGeos.push(roof);}}
-function addLand(f){const p=f.properties||{};if(!(p.leisure||p.landuse||p.natural==='water'))return;for(const poly of polys(f.geometry)){const g=new THREE.ShapeGeometry(shapeFrom(poly[0]));g.rotateX(-Math.PI/2);const color=p.leisure==='park'||p.leisure==='garden'||p.landuse==='grass'?0x78836a:p.natural==='water'?0x6f9297:0xb2a58d;const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}));m.position.y=.025;scene.add(m);}}
+function addBuilding(f){
+ const p=f.properties||{};if(!p.building&&!p['building:part'])return;if(f.id==='a630511954'||f.id==='w315255977')return;
+ for(const poly of polys(f.geometry)){
+  const g=extrude(poly,1);if(!g)continue;
+  const raw=parseFloat(String(p.height||'').replace(/m/gi,'')),lv=parseFloat(p['building:levels']||'');
+  const h=Number.isFinite(raw)&&raw>0?Math.min(raw,45):Number.isFinite(lv)&&lv>0?Math.min(lv*3.1,45):5.5;
+  g.scale(1,h,1);buildingGeos.push(g);
+  const roof=new THREE.ShapeGeometry(shapeFrom(poly[0]));roof.rotateX(-Math.PI/2);roof.translate(0,h,0);roofGeos.push(roof);
+  const ring=poly[0];if(ring.length<4)continue;
+  const cx=ring.reduce((s,p)=>s+p[0],0)/ring.length,cy=ring.reduce((s,p)=>s+p[1],0)/ring.length;
+  const minX=Math.min(...ring.map(p=>p[0])),maxX=Math.max(...ring.map(p=>p[0])),minZ=-Math.max(...ring.map(p=>p[1])),maxZ=-Math.min(...ring.map(p=>p[1]));
+  buildingColliders.push({minX,maxX,minZ,maxZ});
+  const floors=Math.max(1,Math.min(10,Math.floor(h/3.05)));
+  for(let i=0;i<ring.length-1;i++){
+   const a=ring[i],b=ring[i+1],ax=a[0],az=-a[1],bx=b[0],bz=-b[1],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
+   if(len<5)continue;
+   let nx=(ax+bx)/2-cx,nz=(az+bz)/2+cy,nl=Math.hypot(nx,nz)||1;nx/=nl;nz/=nl;
+   const angle=Math.atan2(nx,nz),count=Math.max(1,Math.floor(len/4.2));
+   for(let floor=0;floor<floors;floor++)for(let wi=0;wi<count;wi++){
+    const t=(wi+.5)/count,wx=ax+dx*t+nx*.09,wz=az+dz*t+nz*.09,wy=1.25+floor*3.05;
+    if(windowInstances.count>=windowInstances.instanceMatrix.count)break;
+    instanceDummy.position.set(wx,wy,wz);instanceDummy.rotation.set(0,angle,0);instanceDummy.scale.set(1,1,1);instanceDummy.updateMatrix();
+    frameInstances.setMatrixAt(frameInstances.count++,instanceDummy.matrix);
+    instanceDummy.position.set(wx,wy,wz);instanceDummy.scale.set(.78,.82,1);instanceDummy.updateMatrix();
+    windowInstances.setMatrixAt(windowInstances.count++,instanceDummy.matrix);
+    if((i+wi+floor)%9===0&&balconyInstances.count<balconyInstances.instanceMatrix.count){
+      instanceDummy.position.set(wx,wy-.12,wz);instanceDummy.scale.set(1,1,1);instanceDummy.updateMatrix();balconyInstances.setMatrixAt(balconyInstances.count++,instanceDummy.matrix);
+    }
+   }
+  }
+ }
+}
+function addLand(f){
+ const p=f.properties||{};
+ if(p.natural==='tree'){const pt=pointList(f.geometry)[0];if(pt)addTreeAt(pt[0],-pt[1],.85+(Math.abs(pt[0]*13+pt[1]*7)%35)/100,Math.abs(Math.floor(pt[0]+pt[1]))%4);return;}
+ if(!(p.leisure||p.landuse||p.natural==='water'||p.natural==='wood'))return;
+ for(const poly of polys(f.geometry)){
+  const ring=poly[0],g=new THREE.ShapeGeometry(shapeFrom(ring));g.rotateX(-Math.PI/2);
+  const green=p.leisure==='park'||p.leisure==='garden'||p.landuse==='grass'||p.natural==='wood';
+  const color=green?0x71815e:p.natural==='water'?0x6f9297:0xb2a58d;
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}));m.position.y=.025;scene.add(m);
+  if(green&&ring.length>3){
+   const minX=Math.min(...ring.map(q=>q[0])),maxX=Math.max(...ring.map(q=>q[0])),minY=Math.min(...ring.map(q=>q[1])),maxY=Math.max(...ring.map(q=>q[1]));
+   let placed=0,seed=Math.abs(Math.floor(minX*17+minY*31));
+   for(let attempt=0;attempt<80&&placed<9;attempt++){
+    seed=(seed*1664525+1013904223)>>>0;const x=minX+(seed/4294967296)*(maxX-minX);
+    seed=(seed*1664525+1013904223)>>>0;const y=minY+(seed/4294967296)*(maxY-minY);
+    if(pointInRing(x,y,ring)){addTreeAt(x,-y,.72+(placed%4)*.09,placed%4);placed++;}
+   }
+  }
+ }
+}
 async function load(){try{const r=await fetch('./data/site.geojson',{cache:'force-cache'});if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json(),fs=data.features||[],mosque=fs.find(f=>f.id==='a630511954'),inner=fs.find(f=>f.id==='site:mosque-wall-inner');if(!mosque||!inner)throw Error('Mosque footprint or wall offset missing');
- for(const f of fs){const p=f.properties||{};if(f.id==='a630511954'||f.id==='w315255977'||f.id==='site:mosque-wall-inner')continue;if(p.highway)for(const l of lineList(f.geometry))roadRibbon(l,roadWidth(p.highway));else if(p.building||p['building:part'])addBuilding(f);else addLand(f);}
+ for(const f of fs){
+  const p=f.properties||{};if(f.id==='a630511954'||f.id==='w315255977'||f.id==='site:mosque-wall-inner')continue;
+  if(p.highway)for(const l of lineList(f.geometry)){
+   const kind=p.highway,pedestrian=['pedestrian','footway','steps','path','cycleway'].includes(kind),width=roadWidth(kind);
+   roadRibbon(l,width,pedestrian?pathGeos:roadGeos,pedestrian?.052:.045);
+   if(!pedestrian&&['residential','unclassified','tertiary','service','living_street'].includes(kind)){
+    roadRibbon(offsetLine(l,width/2+.72),1.35,sidewalkGeos,.058);
+    roadRibbon(offsetLine(l,-width/2-.72),1.35,sidewalkGeos,.058);
+    roadRibbon(offsetLine(l,width/2+.06),.16,curbGeos,.12);
+    roadRibbon(offsetLine(l,-width/2-.06),.16,curbGeos,.12);
+   }
+  }else if(p.building||p['building:part'])addBuilding(f);else addLand(f);
+ }
  const byId=new Map(fs.map(f=>[String(f.id),f]));const minarets=[{feature:byId.get('n12420762431'),kind:'bride'},{feature:byId.get('n12420762432'),kind:'qaitbay'},{feature:byId.get('n12420762433'),kind:'jesus'}].filter(v=>v.feature);const gates=[{feature:byId.get('n3213611699'),side:'north'},{feature:byId.get('n3213611700'),side:'east'},{feature:byId.get('n3213620936'),side:'south'},{feature:byId.get('n3213620937'),side:'west'}].filter(v=>v.feature);addMosque(mosque,inner,minarets,byId.get('n12420762435'),gates,byId.get('n12420762434'));
- for(const [geos,material] of [[buildingGeos,mat.building],[roofGeos,mat.buildingRoof],[roadGeos,mat.road]])if(geos.length){const merged=mergeGeometries(geos,false);if(merged){merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,material);mesh.castShadow=material===mat.building;mesh.receiveShadow=true;scene.add(mesh);}}
- const meta=data.properties||{};status.textContent=fs.filter(f=>{const p=f.properties||{};return(p.building||p['building:part'])&&f.id!=='a630511954'&&f.id!=='w315255977'}).length.toLocaleString()+' mapped buildings · '+fs.filter(f=>(f.properties||{}).highway).length+' roads/paths · '+minarets.length+' minarets · mapped Treasury anchor · plan-estimated Clock and ablution pavilions · '+gates.length+' mapped gates';hint.textContent='Real site data loaded · drag to look · joystick to move';setTimeout(()=>hint.style.opacity='0',4500);
+ for(const [geos,material] of [[buildingGeos,mat.building],[roofGeos,mat.buildingRoof],[roadGeos,new THREE.MeshStandardMaterial({color:0x55585a,roughness:.96})],[pathGeos,new THREE.MeshStandardMaterial({color:0x9b927f,roughness:1})],[sidewalkGeos,new THREE.MeshStandardMaterial({color:0xbab09d,roughness:1})],[curbGeos,new THREE.MeshStandardMaterial({color:0x807b71,roughness:1})]])if(geos.length){const merged=mergeGeometries(geos,false);if(merged){merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,material);mesh.castShadow=material===mat.building;mesh.receiveShadow=true;scene.add(mesh);}}
+ for(const inst of [windowInstances,frameInstances,balconyInstances,treeTrunks,...treeCrowns]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
+ const meta=data.properties||{};status.textContent=fs.filter(f=>{const p=f.properties||{};return(p.building||p['building:part'])&&f.id!=='a630511954'&&f.id!=='w315255977'}).length.toLocaleString()+' mapped buildings · '+fs.filter(f=>(f.properties||{}).highway).length+' roads/paths · '+minarets.length+' minarets · mapped Treasury anchor · plan-estimated Clock and ablution pavilions · '+gates.length+' mapped gates';hint.textContent='Old Damascus loaded · joystick to move · drag right side to look · tap JUMP';setTimeout(()=>hint.style.opacity='0',4500);
  }catch(e){status.textContent='Site data failed to load';hint.textContent='Could not load site dataset: '+e.message;console.error(e);}}
 await load();
-camera.rotation.order='YXZ';camera.lookAt(0,0,0);let yaw=camera.rotation.y,pitch=camera.rotation.x,drag=null,joy={x:0,y:0};function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.35,Math.min(.15,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ');}
+// Third-person explorer character. The low-poly civilian model is intentionally
+// lightweight so it remains usable on mid-range phones.
+const player=new THREE.Group();scene.add(player);player.position.set(0,0,82);
+const skin=new THREE.MeshStandardMaterial({color:0xb98562,roughness:.88});
+const shirt=new THREE.MeshStandardMaterial({color:0x9caa9b,roughness:.95});
+const trousers=new THREE.MeshStandardMaterial({color:0x343b3c,roughness:.95});
+const shoes=new THREE.MeshStandardMaterial({color:0x282b2b,roughness:.9});
+const hair=new THREE.MeshStandardMaterial({color:0x292522,roughness:1});
+const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.62,4,8),shirt);torso.position.y=1.32;torso.castShadow=true;player.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.235,12,10),skin);head.position.set(0,2.02,-.015);head.castShadow=true;player.add(head);
+const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8,0,Math.PI*2,0,Math.PI*.58),hair);hairCap.position.set(0,2.08,-.01);player.add(hairCap);
+const leftArm=new THREE.Group(),rightArm=new THREE.Group(),leftLeg=new THREE.Group(),rightLeg=new THREE.Group();
+for(const [limb,x,y,material,radius,length] of [[leftArm,-.42,1.65,shirt,.115,.54],[rightArm,.42,1.65,shirt,.115,.54],[leftLeg,-.17,.82,trousers,.145,.62],[rightLeg,.17,.82,trousers,.145,.62]]){
+ limb.position.set(x,y,0);const part=new THREE.Mesh(new THREE.CapsuleGeometry(radius,length,3,7),material);part.position.y=-length*.48;part.castShadow=true;limb.add(part);player.add(limb);
+}
+for(const [x,limb] of [[-.17,leftLeg],[.17,rightLeg]]){const foot=new THREE.Mesh(new THREE.BoxGeometry(.27,.13,.43),shoes);foot.position.set(0,-.72,-.08);foot.castShadow=true;limb.add(foot);}
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(.62,20),new THREE.MeshBasicMaterial({color:0x20201b,transparent:true,opacity:.22,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;player.add(shadow);
+let yaw=0,pitch=.22,drag=null,joy={x:0,y:0},verticalVelocity=0,jumpRequested=false;
+const cameraTarget=new THREE.Vector3();
+function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-.12,Math.min(.72,pitch+dy*.003));}
+function updateCamera(){
+ cameraTarget.set(player.position.x,player.position.y+1.45,player.position.z);
+ const distance=7.2,h=2.0+pitch*5.2;
+ camera.position.set(player.position.x+Math.sin(yaw)*distance,h+player.position.y,player.position.z+Math.cos(yaw)*distance);
+ camera.lookAt(cameraTarget);
+}
+updateCamera();
 const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
 renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>drag=null);
 const lookArea=document.querySelector('#look');lookArea.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};lookArea.setPointerCapture(e.pointerId)});lookArea.addEventListener('pointermove',e=>{if(drag){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});lookArea.addEventListener('pointerup',()=>drag=null);lookArea.addEventListener('pointercancel',()=>drag=null);
+const jumpButton=document.querySelector('#jump');jumpButton.addEventListener('pointerdown',e=>{e.preventDefault();jumpRequested=true;jumpButton.setPointerCapture(e.pointerId);});
 const pad=document.querySelector('#controls'),stick=document.querySelector('#stick');let rect;pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);rect=pad.getBoundingClientRect();move(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))move(e)});function move(e){const dx=e.clientX-(rect.left+rect.width/2),dy=e.clientY-(rect.top+rect.height/2),k=Math.min(1,42/(Math.hypot(dx,dy)||1));joy={x:dx*k/42,y:dy*k/42};stick.style.transform='translate('+dx*k+'px,'+dy*k+'px)'}function reset(){joy={x:0,y:0};stick.style.transform='translate(0,0)'}pad.addEventListener('pointerup',reset);pad.addEventListener('pointercancel',reset);
 const clock=new THREE.Clock();let renderFrames=0,renderFailed=false;
-function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04),f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y,s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;const dir=new THREE.Vector3(s,0,-f);if(dir.lengthSq()>1)dir.normalize();dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,dt*28);
-  try{renderer.render(scene,camera);if(++renderFrames%120===0){const info=renderer.info.render;status.title=info.calls+' draw calls · '+info.triangles.toLocaleString()+' rendered triangles';}}
-  catch(error){if(!renderFailed){renderFailed=true;status.textContent='3D renderer error: '+(error.message||'unknown error');hint.textContent='The 3D renderer stopped. Check the browser console.';console.error('Project Syria render failed:',error);}}
+function tick(){
+ requestAnimationFrame(tick);
+ const dt=Math.min(clock.getDelta(),.04);
+ const forward=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y;
+ const sideways=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;
+ const dir=new THREE.Vector3(Math.sin(yaw)*forward+Math.cos(yaw)*sideways,0,-Math.cos(yaw)*forward+Math.sin(yaw)*sideways);
+ const moving=dir.lengthSq()>.001;if(moving)dir.normalize();
+ const running=!!(keys.ShiftLeft||keys.ShiftRight),speed=running?8.2:4.7;
+ if(moving){
+  const nx=player.position.x+dir.x*speed*dt,nz=player.position.z+dir.z*speed*dt;
+  const blocked=buildingColliders.some(c=>nx>c.minX-.75&&nx<c.maxX+.75&&nz>c.minZ-.75&&nz<c.maxZ+.75);
+  if(!blocked){player.position.x=nx;player.position.z=nz;}
+  player.rotation.y=Math.atan2(-dir.x,-dir.z);
+ }
+ if(jumpRequested&&player.position.y<=.001){verticalVelocity=7.2;}jumpRequested=false;
+ verticalVelocity-=19*dt;player.position.y=Math.max(0,player.position.y+verticalVelocity*dt);if(player.position.y===0)verticalVelocity=0;
+ const gait=moving?Math.sin(performance.now()*.012*(running?1.35:1))*.62:0;
+ leftLeg.rotation.x=gait;rightLeg.rotation.x=-gait;leftArm.rotation.x=-gait*.8;rightArm.rotation.x=gait*.8;
+ player.position.x=Math.max(-320,Math.min(320,player.position.x));player.position.z=Math.max(-270,Math.min(270,player.position.z));
+ updateCamera();
+ try{renderer.render(scene,camera);if(++renderFrames%120===0){const info=renderer.info.render;status.title=info.calls+' draw calls · '+info.triangles.toLocaleString()+' rendered triangles';}}
+ catch(error){if(!renderFailed){renderFailed=true;status.textContent='3D renderer error: '+(error.message||'unknown error');hint.textContent='The 3D renderer stopped. Check the browser console.';console.error('Project Syria render failed:',error);}}
 }tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));});
 </script></body></html>
