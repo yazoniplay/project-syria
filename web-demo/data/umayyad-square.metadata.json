@@ -1,0 +1,18 @@
+{
+  "source": "Geofabrik public Syria OpenStreetMap extract",
+  "bbox_wgs84_west_south_east_north": [
+    36.27,
+    33.5078,
+    36.285,
+    33.5185
+  ],
+  "spawn_landmark": "Damascene Sword monument, Umayyad Square",
+  "spawn_latitude": 33.51315,
+  "spawn_longitude": 36.27748,
+  "license": "Open Database License (ODbL) 1.0",
+  "attribution": "© OpenStreetMap contributors",
+  "feature_count": 2238,
+  "building_count": 1211,
+  "road_count": 371,
+  "historic_monument_features": 2
+}
