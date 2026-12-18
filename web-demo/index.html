@@ -1055,6 +1055,24 @@ function prepareUnderpass(){
 
   makeUnderpassWall(centerline,-1,pathData);
   makeUnderpassWall(centerline,1,pathData);
+  // The ground cut uses a coarse 5 m grid, so its edge is ragged and reaches about 3 m past the
+  // retaining walls. Lay a concrete floor wall to wall, and pave a ledge over the ragged margin
+  // beside the open ramps, so no sky shows through next to the sunken carriageways.
+  const trenchFloor=profiledRibbonGeometry(centerline,26.6,p=>baseGroundY(p.x,p.z)-underpassDepth(projectToPath(p,pathData).t)+.04);
+  if(trenchFloor)roadBatches.push(trenchFloor);
+  const rampMargin=ramp+.03;
+  for(const run of [centerline.filter((_,i)=>pathData.lengths[i]/pathData.total<=rampMargin),centerline.filter((_,i)=>pathData.lengths[i]/pathData.total>=1-rampMargin)]){
+    for(const side of [-1,1]){
+      const ledge=ribbonGeometry(offsetPath(run,side*17.1),7.6,baseGroundY(0,0)+.13);
+      if(ledge)sidewalkBatches.push(ledge);
+    }
+  }
+  // The cut is also circular around each tunnel end point, which lies beyond the walls and ledges.
+  for(const [end,prev] of [[centerline[0],centerline[1]],[centerline.at(-1),centerline.at(-2)]]){
+    const dx=end.x-prev.x,dz=end.z-prev.z,l=Math.hypot(dx,dz)||1;
+    const cap=ribbonGeometry([end,{x:end.x+dx/l*24,z:end.z+dz/l*24}],44,baseGroundY(0,0)+.13);
+    if(cap)sidewalkBatches.push(cap);
+  }
   addUnderpassPortal(centerline,pathData,ramp);
   addUnderpassPortal(centerline,pathData,1-ramp);
 
