@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from .dem import tile_elevation_raster
 from .osm import fetch_osm_geojson
 from .projection import DEFAULT_CANDIDATES, evaluate_projection
 from .tiler import split_geojson
@@ -33,6 +34,19 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--tile-size-m", type=float, default=1000.0)
     build.add_argument("--origin-x", type=float, default=0.0)
     build.add_argument("--origin-y", type=float, default=0.0)
+    dem = subparsers.add_parser(
+        "tile-dem",
+        help="reproject a DEM into the deterministic metric tile grid",
+    )
+    dem.add_argument("--input", required=True, type=Path, help="georeferenced input DEM")
+    dem.add_argument("--output", required=True, type=Path, help="output directory")
+    dem.add_argument("--target-crs", required=True, help="validated projected metric CRS")
+    dem.add_argument("--tile-size-m", type=float, default=1000.0)
+    dem.add_argument("--resolution-m", type=float, default=30.0)
+    dem.add_argument("--origin-x", type=float, default=0.0)
+    dem.add_argument("--origin-y", type=float, default=0.0)
+    dem.add_argument("--resampling", choices=["nearest", "bilinear", "cubic"], default="bilinear")
+
     osm = subparsers.add_parser(
         "fetch-osm",
         help="download a small OpenStreetMap test area from Overpass",
@@ -77,6 +91,14 @@ def main() -> None:
             f"Created {manifest['tile_count']} tiles from "
             f"{manifest['source_feature_count']} source features in {args.output}"
         )
+    elif args.command == "tile-dem":
+        manifest = tile_elevation_raster(
+            args.input, args.output, target_crs=args.target_crs,
+            tile_size_m=args.tile_size_m, resolution_m=args.resolution_m,
+            origin_x=args.origin_x, origin_y=args.origin_y,
+            resampling=args.resampling,
+        )
+        print(f"Created {manifest['tile_count']} elevation tiles in {args.output}")
     elif args.command == "fetch-osm":
         try:
             bbox = tuple(float(value.strip()) for value in args.bbox.split(","))
