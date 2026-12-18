@@ -33,7 +33,7 @@ const host=document.querySelector('#view'),status=document.querySelector('#statu
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xc6bca9,260,1250);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,1800);
-camera.position.set(-35,2.1,15);
+camera.position.set(-18,2.1,8);
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));
 renderer.setSize(innerWidth,innerHeight);
@@ -299,47 +299,72 @@ function addRoadFeature(feature){
   }
 }
 function buildDamasceneMonument(){
-  const sections=[
-    {y:0,hw:8.2,hd:4.6},{y:2.5,hw:7.4,hd:4.1},{y:6,hw:5.0,hd:3.0},
-    {y:10,hw:2.9,hd:1.8},{y:14,hw:1.55,hd:1.0},{y:40,hw:.62,hd:.46}
-  ];
-  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]],positions=[],indices=[];
-  for(const section of sections)for(const [sx,sz] of corners)positions.push(sx*section.hw,section.y,sz*section.hd);
-  for(let r=0;r<sections.length-1;r++)for(let side=0;side<4;side++){
-    const a=r*4+side,b=r*4+(side+1)%4,c=(r+1)*4+(side+1)%4,d=(r+1)*4+side;
-    // Reverse the winding so each tapered concrete face points outward.
-    indices.push(a,d,b,b,d,c);
+  const g=new THREE.Group();
+  // Face the mosaic toward the player's approach from the west/south-west.
+  g.rotation.y=-1.16;
+  const concrete=new THREE.MeshStandardMaterial({color:0xbdb6a8,roughness:.88,side:THREE.DoubleSide});
+  const edge=new THREE.MeshStandardMaterial({color:0xe0d8c8,roughness:.82,side:THREE.DoubleSide});
+  const dark=new THREE.MeshStandardMaterial({color:0x252b2c,roughness:.68,side:THREE.DoubleSide});
+
+  // Two sculptural concrete arms sweep up and outward around the mosaic.
+  function support(points,r){
+    const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(p[0],p[1],p[2])));
+    const m=new THREE.Mesh(new THREE.TubeGeometry(curve,64,r,12,false),concrete);
+    m.castShadow=true;m.receiveShadow=true;g.add(m);
   }
-  // Bottom cap points downward; top cap points upward.
-  indices.push(0,2,3,0,1,2);
-  const last=(sections.length-1)*4;
-  indices.push(last,last+3,last+2,last,last+2,last+1);
-  const shell=new THREE.BufferGeometry();shell.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));shell.setIndex(indices);shell.computeVertexNormals();
-  const concrete=new THREE.MeshStandardMaterial({color:0xd7cbb4,roughness:.82,metalness:.02});
-  const body=new THREE.Mesh(shell,concrete);body.castShadow=true;body.receiveShadow=true;scene.add(body);
-  const halfAt=y=>{for(let i=1;i<sections.length;i++)if(y<=sections[i].y){const a=sections[i-1],b=sections[i],t=(y-a.y)/(b.y-a.y);return{hw:a.hw+(b.hw-a.hw)*t,hd:a.hd+(b.hd-a.hd)*t};}return sections.at(-1);};
-  const glassPositions=[],glassColors=[],glassIndices=[];
-  const palette=['#d23b30','#eb7738','#f0c84b','#247caf','#32a7aa','#57935b','#8c5a9e','#e7d8b8'];
-  const faces=[
-    (u,y,off)=>{const h=halfAt(y);return[u*h.hw,y,-h.hd-off]},
-    (u,y,off)=>{const h=halfAt(y);return[h.hw+off,y,u*h.hd]},
-    (u,y,off)=>{const h=halfAt(y);return[-u*h.hw,y,h.hd+off]},
-    (u,y,off)=>{const h=halfAt(y);return[-h.hw-off,y,-u*h.hd]}
-  ];
-  for(let face=0;face<4;face++)for(let row=0;row<10;row++)for(let col=0;col<8;col++){
-    const y0=1.1+row*.88,y1=y0+.82,u0=-.66+col*.165,u1=u0+.15,off=.035;
-    const base=glassPositions.length/3,pts=[faces[face](u0,y0,off),faces[face](u1,y0,off),faces[face](u1,y1,off),faces[face](u0,y1,off)];
-    const color=new THREE.Color(palette[(row*7+col*3+face*5+(row%3))%palette.length]);
-    for(const p of pts){glassPositions.push(...p);glassColors.push(color.r,color.g,color.b);}
-    glassIndices.push(base,base+1,base+2,base,base+2,base+3);
+  support([[0,.25,.0],[-.65,1.8,.12],[-2.2,3.8,.22],[-4.5,6.2,.22],[-7.3,8.2,.12],[-8.1,9.1,0]],.48);
+  support([[0,.25,-.0],[.65,1.8,-.12],[2.2,3.8,-.22],[4.5,6.2,-.22],[7.3,8.2,-.12],[8.1,9.1,0]],.48);
+
+  // The distinctive tall, thin, tapering blade rising above the mosaic.
+  const bladeShape=new THREE.Shape();
+  bladeShape.moveTo(-.72,8.2);bladeShape.quadraticCurveTo(-.58,15,-.38,23);
+  bladeShape.lineTo(-.13,39.3);bladeShape.quadraticCurveTo(0,40.2,.13,39.3);
+  bladeShape.lineTo(.38,23);bladeShape.quadraticCurveTo(.58,15,.72,8.2);bladeShape.closePath();
+  const blade=new THREE.Mesh(new THREE.ExtrudeGeometry(bladeShape,{depth:.38,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.09,bevelThickness:.08}),edge);
+  blade.position.z=-.2;blade.castShadow=true;g.add(blade);
+  const bladeInset=new THREE.Mesh(new THREE.PlaneGeometry(.2,26),dark);
+  bladeInset.position.set(0,24,.205);g.add(bladeInset);
+  const bladeStripColors=[0x8c292b,0xd1b38c,0x293d3f,0xb64c3c,0x293d3f,0xc6a77e,0x8c292b];
+  for(let i=0;i<bladeStripColors.length;i++){
+    const strip=new THREE.Mesh(new THREE.PlaneGeometry(.16,1.8),new THREE.MeshStandardMaterial({color:bladeStripColors[i],roughness:.8,side:THREE.DoubleSide}));
+    strip.position.set(0,11.3+i*3.65,.22);g.add(strip);
   }
-  const glassGeo=new THREE.BufferGeometry();glassGeo.setAttribute('position',new THREE.Float32BufferAttribute(glassPositions,3));glassGeo.setAttribute('color',new THREE.Float32BufferAttribute(glassColors,3));glassGeo.setIndex(glassIndices);glassGeo.computeVertexNormals();
-  const glass=new THREE.Mesh(glassGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.38,metalness:.08,emissive:0x171018,emissiveIntensity:.18,side:THREE.DoubleSide}));
-  glass.castShadow=false;scene.add(glass);
-  const plinth=new THREE.Mesh(new THREE.CylinderGeometry(10.2,10.8,.55,48),new THREE.MeshStandardMaterial({color:0xb9b09f,roughness:.95}));
-  plinth.position.y=.12;plinth.receiveShadow=true;scene.add(plinth);
-  const rim=new THREE.Mesh(new THREE.TorusGeometry(10.1,.16,6,64),new THREE.MeshStandardMaterial({color:0x8d887e,roughness:.9}));
-  rim.rotation.x=Math.PI/2;rim.position.y=.42;scene.add(rim);
+
+  // Diamond-shaped mosaic sail, with a red circular centre and coloured tiled border.
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#b8aa91';ctx.fillRect(0,0,512,512);
+  const palette=['#b52e32','#e0b94f','#2478a8','#258b80','#e8d9bc','#bd563d','#355d83'];
+  for(let y=0;y<512;y+=32)for(let x=0;x<512;x+=32){
+    const n=(Math.floor(x/32)*5+Math.floor(y/32)*3)%palette.length;
+    ctx.fillStyle=palette[n];ctx.fillRect(x+1,y+1,30,30);
+    ctx.strokeStyle='rgba(247,224,177,.8)';ctx.lineWidth=2;ctx.strokeRect(x+3,y+3,26,26);
+    ctx.beginPath();ctx.moveTo(x+5,y+5);ctx.lineTo(x+27,y+27);ctx.stroke();
+  }
+  ctx.fillStyle='#a92c31';ctx.beginPath();ctx.arc(256,256,118,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#e7c56e';ctx.lineWidth=13;ctx.beginPath();ctx.arc(256,256,104,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle='#e3bd6a';ctx.lineWidth=5;
+  for(let n=0;n<24;n++){const a=n*Math.PI/12;ctx.beginPath();ctx.moveTo(256+Math.cos(a)*110,256+Math.sin(a)*110);ctx.lineTo(256+Math.cos(a)*139,256+Math.sin(a)*139);ctx.stroke();}
+  ctx.fillStyle='#e0c47d';ctx.beginPath();ctx.arc(256,256,58,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#9f292e';ctx.beginPath();ctx.arc(256,256,43,0,Math.PI*2);ctx.fill();
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+
+  const sailShape=new THREE.Shape();
+  sailShape.moveTo(-8.1,9.1);sailShape.quadraticCurveTo(-8.6,10.1,-7.2,11.3);
+  sailShape.lineTo(0,16.3);sailShape.lineTo(7.2,11.3);
+  sailShape.quadraticCurveTo(8.6,10.1,8.1,9.1);
+  sailShape.lineTo(0,2.2);sailShape.closePath();
+  const sail=new THREE.Mesh(new THREE.ShapeGeometry(sailShape,24),new THREE.MeshStandardMaterial({map:texture,roughness:.74,metalness:.02,side:THREE.DoubleSide}));
+  sail.position.z=.42;sail.castShadow=true;g.add(sail);
+  const outlinePts=[[-8.1,9.1,.48],[0,16.3,.48],[8.1,9.1,.48],[0,2.2,.48],[-8.1,9.1,.48]].map(p=>new THREE.Vector3(...p));
+  const outline=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outlinePts),96,.2,10,false),edge);
+  outline.castShadow=true;g.add(outline);
+
+  const foot=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.35,.65,32),concrete);
+  foot.position.y=.32;foot.castShadow=true;g.add(foot);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(9.2,9.7,.24,64),new THREE.MeshStandardMaterial({color:0xa9a397,roughness:.96}));
+  base.position.y=.02;base.receiveShadow=true;g.add(base);
+  scene.add(g);
 }
 buildDamasceneMonument();
 async function load(){
@@ -400,7 +425,7 @@ async function load(){
 }
 await load();
 const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
-let yaw=-1.16,pitch=.42,drag=null,joy={x:0,y:0};camera.rotation.set(pitch,yaw,0,'YXZ');function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}
+let yaw=-1.16,pitch=.32,drag=null,joy={x:0,y:0};camera.rotation.set(pitch,yaw,0,'YXZ');function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}
 renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>drag=null);
 const lookArea=document.querySelector('#look');lookArea.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};lookArea.setPointerCapture(e.pointerId)});lookArea.addEventListener('pointermove',e=>{if(drag){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});lookArea.addEventListener('pointerup',()=>drag=null);lookArea.addEventListener('pointercancel',()=>drag=null);
 const pad=document.querySelector('#controls'),stick=document.querySelector('#stick');let padRect;pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padRect=pad.getBoundingClientRect();moveStick(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))moveStick(e)});function moveStick(e){const cx=padRect.left+padRect.width/2,cy=padRect.top+padRect.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=42,k=Math.min(1,max/(len||1));joy={x:dx*k/max,y:dy*k/max};stick.style.transform='translate('+dx*k+'px,'+dy*k+'px)'}function resetPad(){joy={x:0,y:0};stick.style.transform='translate(0,0)'}pad.addEventListener('pointerup',resetPad);pad.addEventListener('pointercancel',resetPad);
