@@ -48,17 +48,30 @@ groundGeo.setAttribute('color',new THREE.Float32BufferAttribute(groundColors,3))
 const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));scene.add(ground);
 const origin={lat:33.522522,lon:36.292057};const bounds={south:33.51789995,west:36.28681884,north:33.52714481,east:36.29729454};
 const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
-const roadMat=new THREE.MeshStandardMaterial({color:0x44484a,roughness:1});
-const buildingMats=[0xc9bca5,0xb7aa96,0xd4c9b5,0xaaa18f,0xd8d0bf].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.92}));
-const buildingBatches=buildingMats.map(()=>[]),roadBatches=[],waterBatches=[];
-const windowMat=new THREE.MeshStandardMaterial({color:0x344a50,roughness:.28,metalness:.18});
-const balconyMat=new THREE.MeshStandardMaterial({color:0x8c8172,roughness:.8});
+function makeSurfaceTexture(base,seed){
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
+  const ctx=canvas.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,256);
+  let n=seed>>>0;for(let i=0;i<18000;i++){n=(n*1664525+1013904223)>>>0;const x=n&255;n=(n*1664525+1013904223)>>>0;const y=n&255;const a=.025+((n>>>8)&31)/1000;ctx.fillStyle=(n&1)?`rgba(255,245,225,${a})`:`rgba(65,49,35,${a})`;ctx.fillRect(x,y,1+(n&3),1+(n&2));}
+  const t=new THREE.CanvasTexture(canvas);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+const roadMat=new THREE.MeshStandardMaterial({color:0x77746d,roughness:1,map:makeSurfaceTexture('#77746d',31)});
+const sidewalkMat=new THREE.MeshStandardMaterial({color:0xb8ad98,roughness:1,map:makeSurfaceTexture('#b8ad98',73)});
+const buildingPalette=['#c9b99f','#b9aa96','#d4c6ae','#aaa08e','#d8cdbb','#c4b39a','#b5a58e'];
+const buildingMats=buildingPalette.map((c,i)=>new THREE.MeshStandardMaterial({color:0xffffff,map:makeSurfaceTexture(c,100+i*71),roughness:.96}));
+const roofMats=buildingPalette.map((c,i)=>new THREE.MeshStandardMaterial({color:new THREE.Color(c).multiplyScalar(.92),map:makeSurfaceTexture(c,901+i*37),roughness:1}));
+const buildingBatches=buildingMats.map(()=>[]),roadBatches=[],sidewalkBatches=[],waterBatches=[];
+const windowMat=new THREE.MeshStandardMaterial({color:0x243b43,roughness:.22,metalness:.12});
+const frameMat=new THREE.MeshStandardMaterial({color:0xd9cbb4,roughness:.9});
+const balconyMat=new THREE.MeshStandardMaterial({color:0x786f63,roughness:.85});
+const parapetMat=new THREE.MeshStandardMaterial({color:0xb8a991,roughness:1});
 const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,55000);
-const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.7,.12,.8),balconyMat,12000);
-windowInstances.count=0;balconyInstances.count=0;scene.add(windowInstances,balconyInstances);
+const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,55000);
+const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,12000);
+const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,12000);
+windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);
 const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x477f91,roughness:.35,metalness:.08})};
-const trunkInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.13,.2,2.1,5),new THREE.MeshStandardMaterial({color:0x65503a,roughness:1}),12000);
-const crownInstances=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:0x526d43,roughness:1}),12000);
+const trunkInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.22,2.3,7),new THREE.MeshStandardMaterial({color:0x65503a,roughness:1}),12000);
+const crownInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),new THREE.MeshStandardMaterial({color:0x526d43,roughness:1}),12000);
 trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInstances);
 const tankBody=new THREE.InstancedMesh(new THREE.CylinderGeometry(.62,.68,1.25,8),new THREE.MeshStandardMaterial({color:0x687d83,roughness:.72}),5000);
 const tankTop=new THREE.InstancedMesh(new THREE.CylinderGeometry(.64,.64,.12,8),new THREE.MeshStandardMaterial({color:0x465b62,roughness:.7}),5000);
@@ -66,7 +79,14 @@ tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);
 const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;
 const widthByType={motorway:12,trunk:10,primary:9,secondary:7,tertiary:6,residential:5,unclassified:4.5,service:3.5,footway:1.6,path:1.4};
 let roadCount=0,buildingCount=0;
-function addRoad(points,width){if(points.length<2)return;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;let nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,.035,points[i].z+nz,points[i].x-nx,.035,points[i].z-nz);if(i<points.length-1){let n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();roadBatches.push(g);roadCount++}
+function ribbonGeometry(points,width,y){if(points.length<2)return null;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,y,points[i].z+nz,points[i].x-nx,y,points[i].z-nz);if(i<points.length-1){const n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();return g;}
+function addRoad(points,width){if(points.length<2)return;const road=ribbonGeometry(points,width,.045),walkL=ribbonGeometry(points,width+2.1,.018),walkR=ribbonGeometry(points,width+4.2,.012);if(road)roadBatches.push(road);if(walkL&&walkR){
+  // Two narrow pavement strips beside the asphalt, clipped by the road centreline.
+  const a=points[0],b=points[1],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l;
+  const left=points.map(p=>({x:p.x+nx*(width/2+1.05),z:p.z+nz*(width/2+1.05)}));
+  const right=points.map(p=>({x:p.x-nx*(width/2+1.05),z:p.z-nz*(width/2+1.05)}));
+  const gl=ribbonGeometry(left,2.1,.026),gr=ribbonGeometry(right,2.1,.026);if(gl)sidewalkBatches.push(gl);if(gr)sidewalkBatches.push(gr);
+}roadCount++;}
 function addWindow(x,y,z,angle,w=1.05,h=1.15){
   if(windowInstances.count>=windowInstances.instanceMatrix.count)return;
   _dummy.position.set(x,y,z);_dummy.rotation.set(0,angle,0);_dummy.scale.set(w,h,1);_dummy.updateMatrix();
@@ -114,12 +134,17 @@ function addBuildingFeature(feature){
       _dummy.position.set(center.x+ox,height+.72,center.z+oz);_dummy.rotation.set(0,0,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();tankBody.setMatrixAt(tankBody.count++,_dummy.matrix);
       _dummy.position.set(center.x+ox,height+1.4,center.z+oz);_dummy.updateMatrix();tankTop.setMatrixAt(tankTop.count++,_dummy.matrix);tankCount++;
     }
-    const materialIndex=buildingCount%buildingMats.length;
+    const materialIndex=(Math.abs(Math.floor(center.x*7+center.z*13))+buildingCount)%buildingMats.length;
     const wall=buildingMats[materialIndex];
     const geo=new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
     geo.rotateX(-Math.PI/2);geo.translate(center.x,0,center.z);geo.computeVertexNormals();
-    buildingBatches[materialIndex].push(geo);buildingCount++;
-    // Procedural facade details: restrained windows and occasional shallow balconies.
+    buildingBatches[materialIndex].push(geo);
+    // Flat roof slab and low parapet walls give the common Damascus roofline a real silhouette.
+    const roofShape=new THREE.Shape();pts.forEach((p,i)=>i?roofShape.lineTo(p.x-center.x,-(p.z-center.z)):roofShape.moveTo(p.x-center.x,-(p.z-center.z)));roofShape.closePath();
+    const roofGeo=new THREE.ShapeGeometry(roofShape);roofGeo.rotateX(-Math.PI/2);roofGeo.translate(center.x,height+.015,center.z);buildingBatches[materialIndex].push(roofGeo);
+    const parapetH=.72;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<2)continue;const box=new THREE.BoxGeometry(len,.72,.22);box.rotateY(-Math.atan2(dz,dx));box.translate((a.x+b.x)/2,height+parapetH/2,(a.z+b.z)/2);buildingBatches[materialIndex].push(box);}
+    buildingCount++;
+    // Facade windows have recessed dark glazing, pale surrounds and varied spacing.
     // (-dz,dx) points inward on a counter-clockwise ring (positive area in x/z) and outward
     // on a clockwise one, so pick the side from the ring's winding.
     const area=pts.reduce((s,p,i)=>{const q=pts[(i+1)%pts.length];return s+p.x*q.z-q.x*p.z},0);
@@ -134,10 +159,11 @@ function addBuildingFeature(feature){
         if(wy>height-1)continue;
         for(let j=0;j<steps;j++){
           const t=(j+.5)/steps,wx=a.x+dx*t+nx*.09,wz=a.z+dz*t+nz*.09;
-          addWindow(wx,wy,wz,angle,Math.min(1.05,len/steps*.42),1.15);
-          if(floor===0&&j===0&&len>8&&balconyInstances.count<balconyInstances.instanceMatrix.count){
-            _dummy.position.set(wx+nx*.4,wy-.62,wz+nz*.4);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();
-            balconyInstances.setMatrixAt(balconyInstances.count++,_dummy.matrix);
+          const ww=Math.min(1.05,len/steps*.42);_dummy.position.set(wx,wy,wz);_dummy.rotation.set(0,angle,0);_dummy.scale.set(ww+ .22,1.38,1);_dummy.updateMatrix();if(frameInstances.count<frameInstances.instanceMatrix.count)frameInstances.setMatrixAt(frameInstances.count++,_dummy.matrix);
+          addWindow(wx+nx*.055,wy,wz+nz*.055,angle,ww,1.12);
+          if(floor===0&&j%2===0&&len>8&&balconyInstances.count<balconyInstances.instanceMatrix.count){
+            _dummy.position.set(wx+nx*.48,wy-.72,wz+nz*.48);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();balconyInstances.setMatrixAt(balconyInstances.count++,_dummy.matrix);
+            _dummy.position.set(wx+nx*.93,wy-.32,wz+nz*.93);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();railInstances.setMatrixAt(railInstances.count++,_dummy.matrix);
           }
         }
       }
@@ -214,19 +240,20 @@ async function load(){
     for(let i=0;i<buildingBatches.length;i++){
       if(buildingBatches[i].length){
         const merged=mergeGeometries(buildingBatches[i],false);
-        if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,buildingMats[i]));}
+        if(merged){merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,buildingMats[i]);mesh.material=[buildingMats[i],roofMats[i]];scene.add(mesh);}
       }
     }
     if(roadBatches.length){
       const merged=mergeGeometries(roadBatches,false);
       if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,roadMat));}
     }
+    if(sidewalkBatches.length){const merged=mergeGeometries(sidewalkBatches,false);if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,sidewalkMat));}}
     if(waterBatches.length){
       const merged=mergeGeometries(waterBatches,false);
       if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,landMaterials.water));}
     }
     tankBody.instanceMatrix.needsUpdate=true;tankTop.instanceMatrix.needsUpdate=true;
-    windowInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;
+    windowInstances.instanceMatrix.needsUpdate=true;frameInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;railInstances.instanceMatrix.needsUpdate=true;
     trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
     if(!buildingCount&&!roadCount)throw Error('The packaged tile contains no supported roads or buildings');
     status.textContent=buildingCount.toLocaleString()+' buildings · '+roadCount.toLocaleString()+' roads · '+treeCount.toLocaleString()+' trees · '+tankCount.toLocaleString()+' roof tanks';
