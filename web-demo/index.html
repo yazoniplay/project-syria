@@ -69,7 +69,7 @@ sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;sun.shadow.camera.updateProje
 scene.add(sun);
 const fill=new THREE.DirectionalLight(0xbdd9ec,.38);fill.position.set(90,65,-110);scene.add(fill);
 const nightLights=[];let nightMode=false;const lightingButton=document.querySelector('#lighting');
-const groundGeo=new THREE.PlaneGeometry(1000,1000,100,100);
+const groundGeo=new THREE.PlaneGeometry(1000,1000,200,200);
 groundGeo.rotateX(-Math.PI/2);
 const gp=groundGeo.attributes.position, groundColors=[];
 for(let i=0;i<gp.count;i++){
@@ -84,6 +84,7 @@ const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColo
 // The spawn anchor is the Damascene Sword monument at Umayyad Square.
 const origin={lat:33.51380,lon:36.27658};const bounds={south:33.5078,west:36.2700,north:33.5185,east:36.2850};
 const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
+function baseGroundY(x,z){const n=Math.sin(x*.018)*.55+Math.cos(z*.014)*.42+Math.sin((x+z)*.009)*.35;return -.12+n*.08;}
 function makeSurfaceTexture(base,seed){
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
   const ctx=canvas.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,256);
@@ -231,7 +232,8 @@ function ribbonGeometry(points,width,y){
 }
 const markingMat=new THREE.MeshStandardMaterial({color:0xf1e8cf,roughness:.9});
 const curbMat=new THREE.MeshStandardMaterial({color:0x8c877d,roughness:1});
-const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[];
+const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[],tunnelRoadFeatures=[];
+let roundaboutFountainCenter=null;
 function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
 function pointAlong(points,distance){
   let remaining=distance;
@@ -241,6 +243,20 @@ function pointAlong(points,distance){
     remaining-=len;
   }
   return points[points.length-1];
+}
+function profiledRibbonGeometry(points,width,heightAt){
+  if(points.length<2)return null;
+  const verts=[],uvs=[],idx=[];let distance=0;
+  for(let i=0;i<points.length;i++){
+    const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];
+    const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;
+    if(i>0)distance+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+    const y=heightAt(points[i]);
+    verts.push(points[i].x+nx,y,points[i].z+nz,points[i].x-nx,y,points[i].z-nz);
+    uvs.push(0,distance/4,width/4,distance/4);
+    if(i<points.length-1){const n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3);}
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setIndex(idx);g.computeVertexNormals();return g;
 }
 function addRoadMarkings(points,width,kind){
   if(!['primary','secondary'].includes(kind)||points.length<2)return;
@@ -498,6 +514,8 @@ function addLandPolygon(feature,kind){
   for(const poly of polygons){
     const ring=poly?.[0];if(!ring||ring.length<4)continue;
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
+    const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
+    if(kind==='water'&&!roundaboutFountainCenter&&Math.hypot(center.x,center.z)<5)roundaboutFountainCenter=center;
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
     const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),landMaterials[kind]||landMaterials.residential);
     mesh.rotation.x=-Math.PI/2;mesh.position.y=kind==='water'?.012:-.018;scene.add(mesh);greenCount++;
@@ -743,6 +761,10 @@ function addRoadFeature(feature){
   const tags=feature.properties||{},g=feature.geometry,tag=tags.highway;
   const lines=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
   if(tags.junction==='roundabout'){for(const line of lines)roundaboutLines.push(line.map(([lon,lat])=>toLocal(lat,lon)));return;}
+  if(tags.tunnel==='yes'||Number(tags.layer||0)<0){
+    for(const line of lines){const points=line.map(([lon,lat])=>toLocal(lat,lon));if(points.length>1)tunnelRoadFeatures.push({points,tags});}
+    return;
+  }
   let width=widthByType[tag]||4;
   const taggedWidth=parseFloat(String(tags.width||'').replace(/[^0-9.]/g,''));
   const lanes=parseInt(tags.lanes,10);
@@ -752,6 +774,73 @@ function addRoadFeature(feature){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));
     addRoad(pts,width,tag);
   }
+}
+function smooth01(value){const t=THREE.MathUtils.clamp(value,0,1);return t*t*(3-2*t);}
+function makePathData(points){const lengths=[0];for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z));return{points,lengths,total:lengths.at(-1)||1};}
+function projectToPath(point,data){let bestDistance=Infinity,bestT=0;for(let i=1;i<data.points.length;i++){const a=data.points[i-1],b=data.points[i],dx=b.x-a.x,dz=b.z-a.z,lenSq=dx*dx+dz*dz||1,u=THREE.MathUtils.clamp(((point.x-a.x)*dx+(point.z-a.z)*dz)/lenSq,0,1),x=a.x+dx*u,z=a.z+dz*u,d=Math.hypot(point.x-x,point.z-z);if(d<bestDistance){bestDistance=d;const segmentLength=data.lengths[i]-data.lengths[i-1];bestT=(data.lengths[i-1]+segmentLength*u)/data.total;}}return{distance:bestDistance,t:bestT};}
+function resamplePath(points,count){const data=makePathData(points),out=[];for(let i=0;i<count;i++){const target=data.total*i/(count-1);let j=1;while(j<data.lengths.length-1&&data.lengths[j]<target)j++;const a=points[j-1],b=points[j],span=data.lengths[j]-data.lengths[j-1]||1,u=(target-data.lengths[j-1])/span;out.push({x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u});}return out;}
+function underpassDepth(t){const ramp=.34;if(t<ramp)return 5.4*smooth01(t/ramp);if(t>1-ramp)return 5.4*smooth01((1-t)/ramp);return 5.4;}
+function makeUnderpassWall(centerline,side,pathData){
+  const positions=[],indices=[];
+  for(let i=0;i<centerline.length;i++){
+    const p=centerline[i],a=centerline[Math.max(0,i-1)],b=centerline[Math.min(centerline.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len;
+    const x=p.x+nx*side*13.4,z=p.z+nz*side*13.4,projection=projectToPath(p,pathData),top=baseGroundY(x,z)+.12,bottom=top-underpassDepth(projection.t);
+    positions.push(x,top,z,x,bottom,z);
+    if(i<centerline.length-1){const n=i*2;indices.push(n,n+1,n+2,n+1,n+3,n+2);}
+  }
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals();
+  const material=new THREE.MeshStandardMaterial({color:0x9b9b95,roughness:.92,side:THREE.DoubleSide});const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
+}
+function addUnderpassPortal(centerline,pathData,t){
+  const target=pathData.total*t;let i=1;while(i<pathData.lengths.length-1&&pathData.lengths[i]<target)i++;
+  const a=centerline[i-1],b=centerline[i],u=(target-pathData.lengths[i-1])/(pathData.lengths[i]-pathData.lengths[i-1]||1),p={x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u};
+  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len,yaw=Math.atan2(-dz,dx)+Math.PI/2,base=baseGroundY(p.x,p.z);
+  const concrete=new THREE.MeshStandardMaterial({color:0xa8a69e,roughness:.9});
+  const beam=new THREE.Mesh(new THREE.BoxGeometry(28.2,.9,1.6),concrete);beam.position.set(p.x,base+.05,p.z);beam.rotation.y=yaw;beam.castShadow=true;scene.add(beam);
+  for(const side of [-1,1]){const pier=new THREE.Mesh(new THREE.BoxGeometry(1.6,5.65,1.8),concrete);pier.position.set(p.x+nx*side*13.1,base-2.72,p.z+nz*side*13.1);pier.rotation.y=yaw;pier.castShadow=true;pier.receiveShadow=true;scene.add(pier);}
+}
+function prepareUnderpass(){
+  const main=tunnelRoadFeatures.filter(f=>f.tags.highway==='trunk');if(!main.length)return;
+  const orient=points=>points[0].x>points.at(-1).x?points.slice().reverse():points.slice();
+  const first=resamplePath(orient(main[0].points),96),second=main[1]?resamplePath(orient(main[1].points),96):first;
+  const centerline=first.map((p,i)=>({x:(p.x+second[i].x)/2,z:(p.z+second[i].z)/2})),pathData=makePathData(centerline);
+  const insideOpenRamp=t=>t<.34||t>.66;
+  const original=groundGeo.index.array,kept=[];
+  for(let i=0;i<original.length;i+=3){
+    const ia=original[i],ib=original[i+1],ic=original[i+2],x=(gp.getX(ia)+gp.getX(ib)+gp.getX(ic))/3,z=(gp.getZ(ia)+gp.getZ(ib)+gp.getZ(ic))/3,projection=projectToPath({x,z},pathData);
+    if(insideOpenRamp(projection.t)&&projection.distance<14.1)continue;
+    kept.push(ia,ib,ic);
+  }
+  groundGeo.setIndex(new Uint16Array(kept));groundGeo.computeVertexNormals();gp.needsUpdate=true;
+  makeUnderpassWall(centerline,-1,pathData);makeUnderpassWall(centerline,1,pathData);
+  addUnderpassPortal(centerline,pathData,.34);addUnderpassPortal(centerline,pathData,.66);
+  for(const feature of tunnelRoadFeatures){
+    const points=feature.points,lanes=Math.max(1,Math.min(3,parseInt(feature.tags.lanes,10)||2)),width=lanes*3.35;
+    const profiled=profiledRibbonGeometry(points,width,p=>baseGroundY(p.x,p.z)-underpassDepth(projectToPath(p,pathData).t)+.09);
+    if(profiled)roadBatches.push(profiled);
+    let total=0;for(let i=1;i<points.length;i++)total+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);
+    for(let d=5;d<total;d+=12){const p0=pointAlong(points,d),p1=pointAlong(points,Math.min(total,d+3.1)),mark=profiledRibbonGeometry([p0,p1],.12,p=>baseGroundY(p.x,p.z)-underpassDepth(projectToPath(p,pathData).t)+.15);if(mark)markingBatches.push(mark);}
+    roadCount++;
+  }
+}
+function addRoundaboutDetails(){
+  if(!roundaboutFountainCenter)return;
+  const {x,z}=roundaboutFountainCenter,group=new THREE.Group();
+  const paving=new THREE.Mesh(new THREE.RingGeometry(19.6,22.1,128),squarePavingMat);paving.rotation.x=-Math.PI/2;paving.position.set(x,.035,z);group.add(paving);
+  const water=new THREE.Mesh(new THREE.CircleGeometry(19.35,128),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(x,.065,z);group.add(water);
+  const ringMat=new THREE.MeshStandardMaterial({color:0xd0c8b7,roughness:.7,metalness:.08}),darkRingMat=new THREE.MeshStandardMaterial({color:0x777b76,roughness:.82});
+  for(const [radius,tube,mat] of [[19.45,.34,ringMat],[16.4,.16,darkRingMat],[12.1,.22,ringMat],[7.2,.16,darkRingMat],[3.3,.28,ringMat]]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,tube,8,128),mat);ring.rotation.x=Math.PI/2;ring.position.set(x,.16,z);group.add(ring);}
+  const spokeMat=new THREE.MeshStandardMaterial({color:0xbcb4a4,roughness:.8});
+  for(let i=0;i<36;i++){const angle=i*Math.PI*2/36,bar=new THREE.Mesh(new THREE.BoxGeometry(.14,.055,8.5),spokeMat);bar.position.set(x+Math.sin(angle)*11.8,.145,z+Math.cos(angle)*11.8);bar.rotation.y=angle;group.add(bar);}
+  const jets=[],droplets=[],dropGeo=new THREE.SphereGeometry(.055,6,5);
+  for(let i=0;i<16;i++){
+    const angle=i*Math.PI*2/16,radius=i%2?10.4:7.8,jx=x+Math.cos(angle)*radius,jz=z+Math.sin(angle)*radius;
+    const jet=new THREE.Mesh(new THREE.CylinderGeometry(.055,.085,.62,8),fountainJetMat);jet.position.set(jx,.39,jz);group.add(jet);
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(.105,7,5),fountainJetMat);tip.position.set(jx,.73,jz);group.add(tip);jets.push({jet,tip,phase:i*.42});
+    for(let d=0;d<3;d++){const mesh=new THREE.Mesh(dropGeo,fountainJetMat);mesh.position.set(jx,.2,jz);group.add(mesh);droplets.push({mesh,x:jx,z:jz,phase:i*.17+d*.31,speed:1.05+d*.12,height:1.05+(d%2)*.5});}
+  }
+  scene.add(group);animatedFountains.push({water,jets,droplets,phase:1.7});
+  const glow=new THREE.PointLight(0x82dce9,0,46,1.8);glow.position.set(x,5,z);scene.add(glow);fountainNightLights.push(glow);
 }
 function addRoundaboutRoad(){
   if(!roundaboutLines.length)return;
@@ -938,8 +1027,10 @@ async function load(){
       else if(p.natural==='water'||p.waterway==='river')addWaterway(f);
     }
     await Promise.all([buildVegetation(),buildParkShrubs(),loadPBRTextures()]);
+    prepareUnderpass();
     const fountainCount=addFountains(fountainPoints);
     addRoundaboutRoad();
+    addRoundaboutDetails();
     // Close multi-road junctions before batching to avoid visible holes at crossings.
     addJunctionPatches();
     // Merge static geometry into a handful of meshes. This cuts thousands of
