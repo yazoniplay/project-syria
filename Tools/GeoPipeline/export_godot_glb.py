@@ -187,16 +187,23 @@ def export_glb(
                 a = row * cols + col
                 b, c, d = a + 1, a + cols, a + cols + 1
                 if valid[row, col] and valid[row, col + 1] and valid[row + 1, col]:
-                    ground_faces.append([a, c, b])
+                    ground_faces.append([a, b, c])
                 if valid[row + 1, col] and valid[row, col + 1] and valid[row + 1, col + 1]:
-                    ground_faces.append([c, d, b])
+                    ground_faces.append([c, b, d])
         if not ground_faces:
             raise ValueError("DEM contains no complete valid terrain cells")
         ground_mesh = trimesh.Trimesh(vertices=ground_vertices, faces=np.asarray(ground_faces), process=False)
         ground_mesh.remove_unreferenced_vertices()
 
+        def terrain_height(x: float, y: float) -> float:
+            col, row = (~transform) * (x, y)
+            ci = min(cols - 1, max(0, int(math.floor(col))))
+            ri = min(rows - 1, max(0, int(math.floor(row))))
+            sample = values[ri, ci]
+            return float(sample) if math.isfinite(float(sample)) else 0.0
+
         features = _load_osm(osm_path)
-        road_surfaces: list[Polygon] = []
+        road_meshes: list[trimesh.Trimesh] = []
         building_meshes: list[trimesh.Trimesh] = []
         for feature in features:
             geometry_data = feature.get("geometry")
@@ -217,16 +224,23 @@ def export_glb(
                 except (TypeError, ValueError):
                     pass
                 for poly in _polygons(geometry):
-                    mesh = _mesh_from_polygons([poly], base_z=min_height + building_base_offset, height=height - min_height)
+                    point = poly.representative_point()
+                    base = terrain_height(point.x + origin_x, point.y + origin_y)
+                    mesh = _mesh_from_polygons([poly], base_z=(base + min_height + building_base_offset) * vertical_scale, height=(height - min_height) * vertical_scale)
                     if mesh is not None:
                         building_meshes.append(mesh)
             elif tags.get("highway"):
                 width = _road_width(tags)
                 for line in _lines(geometry):
                     if line.length > 0:
-                        road_surfaces.extend(_polygons(line.buffer(width / 2.0, cap_style="flat", join_style="mitre")))
+                        for road_poly in _polygons(line.buffer(width / 2.0, cap_style="flat", join_style="mitre")):
+                            point = road_poly.representative_point()
+                            base = terrain_height(point.x + origin_x, point.y + origin_y)
+                            road_mesh = _mesh_from_polygons([road_poly], base_z=(base + road_surface_offset) * vertical_scale)
+                            if road_mesh is not None:
+                                road_meshes.append(road_mesh)
 
-        roads_mesh = _mesh_from_polygons(road_surfaces, base_z=road_surface_offset * vertical_scale)
+        roads_mesh = trimesh.util.concatenate(road_meshes) if road_meshes else None
         buildings_mesh = trimesh.util.concatenate(building_meshes) if building_meshes else None
 
         scene = trimesh.Scene()
