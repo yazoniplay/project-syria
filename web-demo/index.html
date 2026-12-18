@@ -80,13 +80,30 @@ const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;
 const widthByType={motorway:12,trunk:10,primary:9,secondary:7,tertiary:6,residential:5,unclassified:4.5,service:3.5,footway:1.6,path:1.4};
 let roadCount=0,buildingCount=0;
 function ribbonGeometry(points,width,y){if(points.length<2)return null;const verts=[],idx=[];for(let i=0;i<points.length;i++){const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l*width/2,nz=dx/l*width/2;verts.push(points[i].x+nx,y,points[i].z+nz,points[i].x-nx,y,points[i].z-nz);if(i<points.length-1){const n=i*2;idx.push(n,n+2,n+1,n+1,n+2,n+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();return g;}
-function addRoad(points,width){if(points.length<2)return;const road=ribbonGeometry(points,width,.045),walkL=ribbonGeometry(points,width+2.1,.018),walkR=ribbonGeometry(points,width+4.2,.012);if(road)roadBatches.push(road);if(walkL&&walkR){
-  // Two narrow pavement strips beside the asphalt, clipped by the road centreline.
-  const a=points[0],b=points[1],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l;
-  const left=points.map(p=>({x:p.x+nx*(width/2+1.05),z:p.z+nz*(width/2+1.05)}));
-  const right=points.map(p=>({x:p.x-nx*(width/2+1.05),z:p.z-nz*(width/2+1.05)}));
-  const gl=ribbonGeometry(left,2.1,.026),gr=ribbonGeometry(right,2.1,.026);if(gl)sidewalkBatches.push(gl);if(gr)sidewalkBatches.push(gr);
-}roadCount++;}
+const markingMat=new THREE.MeshStandardMaterial({color:0xd9d0b8,roughness:.9});
+const curbMat=new THREE.MeshStandardMaterial({color:0x9d9585,roughness:1});
+const markingBatches=[],curbBatches=[];
+function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
+function addRoadMarkings(points,width,kind){
+  if(!['primary','secondary','tertiary'].includes(kind))return;
+  let distance=0;const dash=3.2,gap=3.4;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],len=Math.hypot(b.x-a.x,b.z-a.z);if(len<.1)continue;
+    let at=(gap-distance%(dash+gap))%(dash+gap);if(at<0)at+=dash+gap;
+    while(at<len){const end=Math.min(len,at+dash);if(end-at>.5){const p0={x:a.x+(b.x-a.x)*at/len,z:a.z+(b.z-a.z)*at/len},p1={x:a.x+(b.x-a.x)*end/len,z:a.z+(b.z-a.z)*end/len};const g=ribbonGeometry([p0,p1],.13,.073);if(g)markingBatches.push(g);}at+=dash+gap;}
+    distance+=len;
+  }
+}
+function addRoad(points,width,kind){
+  if(points.length<2)return;
+  const road=ribbonGeometry(points,width,.045);if(road)roadBatches.push(road);
+  const left=offsetPath(points,width/2+1.05),right=offsetPath(points,-(width/2+1.05));
+  const gl=ribbonGeometry(left,2.1,.026),gr=ribbonGeometry(right,2.1,.026);
+  if(gl)sidewalkBatches.push(gl);if(gr)sidewalkBatches.push(gr);
+  const cl=ribbonGeometry(offsetPath(points,width/2+.08),.18,.075),cr=ribbonGeometry(offsetPath(points,-(width/2+.08)),.18,.075);
+  if(cl)curbBatches.push(cl);if(cr)curbBatches.push(cr);
+  addRoadMarkings(points,width,kind);roadCount++;
+}
 function addWindow(x,y,z,angle,w=1.05,h=1.15){
   if(windowInstances.count>=windowInstances.instanceMatrix.count)return;
   _dummy.position.set(x,y,z);_dummy.rotation.set(0,angle,0);_dummy.scale.set(w,h,1);_dummy.updateMatrix();
@@ -208,7 +225,7 @@ function addRoadFeature(feature){
   const lines=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
   for(const line of lines){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));
-    addRoad(pts,widthByType[tag]||4);
+    addRoad(pts,widthByType[tag]||4,tag);
   }
 }
 async function load(){
@@ -244,6 +261,8 @@ async function load(){
       if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,roadMat));}
     }
     if(sidewalkBatches.length){const merged=mergeGeometries(sidewalkBatches,false);if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,sidewalkMat));}}
+    if(curbBatches.length){const merged=mergeGeometries(curbBatches,false);if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,curbMat));}}
+    if(markingBatches.length){const merged=mergeGeometries(markingBatches,false);if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,markingMat));}}
     if(waterBatches.length){
       const merged=mergeGeometries(waterBatches,false);
       if(merged){merged.computeBoundingSphere();scene.add(new THREE.Mesh(merged,landMaterials.water));}
