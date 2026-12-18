@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from .projection import DEFAULT_CANDIDATES, evaluate_projection
 from .tiler import split_geojson
 
 
@@ -31,6 +32,22 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--tile-size-m", type=float, default=1000.0)
     build.add_argument("--origin-x", type=float, default=0.0)
     build.add_argument("--origin-y", type=float, default=0.0)
+    check = subparsers.add_parser(
+        "projection-check",
+        help="measure candidate CRS scale distortion over a GeoJSON boundary",
+    )
+    check.add_argument("--boundary", required=True, type=Path, help="WGS84 boundary GeoJSON")
+    check.add_argument("--output", type=Path, help="optional JSON report path")
+    check.add_argument("--grid-step-deg", type=float, default=0.25)
+    check.add_argument("--test-distance-m", type=float, default=1000.0)
+    check.add_argument(
+        "--candidate",
+        action="append",
+        default=[],
+        metavar="NAME=CRS",
+        help="candidate projected CRS; may be supplied more than once",
+    )
+
     return parser
 
 
@@ -50,6 +67,29 @@ def main() -> None:
             f"Created {manifest['tile_count']} tiles from "
             f"{manifest['source_feature_count']} source features in {args.output}"
         )
+    elif args.command == "projection-check":
+        candidates = {}
+        for candidate in args.candidate:
+            if "=" not in candidate:
+                raise SystemExit("--candidate must use NAME=CRS format")
+            name, definition = candidate.split("=", 1)
+            if not name or not definition or name in candidates:
+                raise SystemExit("Candidate names and CRS definitions must be non-empty and unique")
+            candidates[name] = definition
+
+        report = evaluate_projection(
+            args.boundary,
+            candidates=candidates or None,
+            grid_step_degrees=args.grid_step_deg,
+            test_distance_m=args.test_distance_m,
+        )
+        rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\\n"
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(rendered, encoding="utf-8")
+            print(f"Wrote projection report to {args.output}")
+        else:
+            print(rendered, end="")
 
 
 if __name__ == "__main__":
