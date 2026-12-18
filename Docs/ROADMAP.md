@@ -9,7 +9,7 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 - [x] Establish data licensing and provenance rules.
 - [ ] Choose and pin Unreal Engine version.
 - [ ] Choose the working CRS and vertical datum.
-- [ ] Create a reproducible geospatial toolchain.
+- [x] Add an initial offline GeoJSON-to-metric-tile preparation tool and automated tests.
 
 **Exit criteria:** documented engine/tool versions, coordinate strategy and a repeatable small-area import.
 
