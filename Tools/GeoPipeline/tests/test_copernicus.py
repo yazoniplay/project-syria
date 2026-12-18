@@ -16,7 +16,7 @@ def test_bbox_crossing_degree_boundary_selects_four_tiles():
 
 def test_large_bbox_is_rejected():
     with pytest.raises(ValueError, match="limit is 4"):
-        copernicus._tiles_for_bbox((33.0, 36.0, 35.0, 38.0), 4)
+        copernicus._tiles_for_bbox((33.0, 36.0, 35.1, 38.1), 4)
 
 def test_download_writes_checksum_and_provenance(monkeypatch, tmp_path: Path):
     class FakeResponse:
