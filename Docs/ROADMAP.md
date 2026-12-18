@@ -11,16 +11,20 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 - [ ] Choose the working CRS and vertical datum.
 - [x] Add an initial offline GeoJSON-to-metric-tile preparation tool and automated tests.
 - [x] Add a projection-distortion screening command with candidate CRS comparisons.
+- [x] Add bounded Copernicus GLO-30/GLO-90 acquisition with SHA-256 and license manifests.
+- [x] Add public Geofabrik Syria PBF acquisition with streaming download and provenance.
+- [x] Add OSM multipolygon assembly and inner-ring tests.
 
 **Exit criteria:** documented engine/tool versions, coordinate strategy and a repeatable small-area import.
 
 ## Phase 1 — Geographic proof of concept
 
 - [ ] Select a small test area around Damascus.
-- [ ] Acquire and validate licensed elevation data.
-- [ ] Run the OSM test-area adapter and validate coverage.
+- [x] Acquire a real Copernicus GLO-90 tile for the Damascus test area (raster metadata inspected; terrain accuracy validation remains outstanding).
+- [ ] Complete the live Geofabrik Syria PBF → Damascus extract → GeoJSON → 1 km tile smoke test (GitHub Actions workflow is running).
+- [ ] Validate OSM coverage and geometry in the selected test area.
 - [ ] Import OSM roads, buildings and place data into the same selected metric CRS.
-- [x] Implement deterministic metric DEM raster tiling (source-data validation and actual Damascus run remain outstanding).
+- [x] Implement deterministic metric DEM raster tiling (actual projected Damascus terrain tiles remain outstanding).
 - [ ] Convert coordinates to metric game space.
 - [ ] Generate a terrain tile and neighbouring tiles.
 - [ ] Verify real-world distances and elevations.
