@@ -51,10 +51,43 @@ jobs:
                       "sha256": tile["sha256"],
                   })
           PY
+      - name: Download a small Damascus OpenStreetMap extract
+        working-directory: Tools/GeoPipeline
+        run: |
+          syria-geo fetch-osm \
+            --bbox "33.50,36.25,33.56,36.32" \
+            --output ../../data/damascus-test/osm/damascus.geojson
+      - name: Build 1 km Damascus vector tiles
+        working-directory: Tools/GeoPipeline
+        run: |
+          syria-geo tile \
+            --input ../../data/damascus-test/osm/damascus.geojson \
+            --output ../../data/damascus-test/vector-tiles \
+            --source-crs EPSG:4326 \
+            --target-crs EPSG:32637 \
+            --tile-size-m 1000
+      - name: Verify generated map tiles
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("data/damascus-test")
+          source = json.loads((root / "osm/damascus.geojson").read_text())
+          manifest = json.loads((root / "vector-tiles/manifest.json").read_text())
+          assert source["features"], "OSM extract contains no features"
+          assert manifest["tile_count"] > 0, "No vector tiles were generated"
+          print({
+              "osm_features": len(source["features"]),
+              "vector_tiles": manifest["tile_count"],
+              "source_crs": "EPSG:4326",
+              "local_damascus_tile_crs": "EPSG:32637",
+          })
+          PY
       - name: Upload source data and provenance
         uses: actions/upload-artifact@v4
         with:
           name: damascus-copernicus-dem-test
-          path: data/damascus-test/copernicus/
+          path: data/damascus-test/
           if-no-files-found: error
           retention-days: 7
