@@ -952,9 +952,10 @@ function prepareUnderpass(){
     const source=makePathData(points),count=Math.max(80,Math.ceil(source.total/spacing)+1);
     return resamplePath(points,count);
   };
-  const first=dense(orient(main[0].points)),second=dense(orient(main[1].points));
-  const pairedCount=Math.min(first.length,second.length);
-  const centerline=first.slice(0,pairedCount).map((p,i)=>({
+  const firstRoute=orient(main[0].points),secondRoute=orient(main[1].points);
+  const pairedCount=Math.max(80,Math.ceil(Math.max(makePathData(firstRoute).total,makePathData(secondRoute).total)/2.8)+1);
+  const first=resamplePath(firstRoute,pairedCount),second=resamplePath(secondRoute,pairedCount);
+  const centerline=first.map((p,i)=>({
     x:(p.x+second[i].x)/2,z:(p.z+second[i].z)/2
   }));
   const pathData=makePathData(centerline),ramp=UNDERPASS_RAMP_FRACTION;
