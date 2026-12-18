@@ -103,13 +103,15 @@ function addBuildingFeature(feature){
     geo.rotateX(-Math.PI/2);geo.translate(center.x,0,center.z);geo.computeVertexNormals();
     scene.add(new THREE.Mesh(geo,wall));buildingCount++;
     // Procedural facade details: restrained windows and occasional shallow balconies.
-    let perimeter=0;
+    // (-dz,dx) points inward on a counter-clockwise ring (positive area in x/z) and outward
+    // on a clockwise one, so pick the side from the ring's winding.
+    const area=pts.reduce((s,p,i)=>{const q=pts[(i+1)%pts.length];return s+p.x*q.z-q.x*p.z},0);
+    const side=area>0?-1:1;
     for(let i=0;i<pts.length-1;i++){
       const a=pts[i],b=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
       if(len<3)continue;
-      perimeter+=len;
       const angle=Math.atan2(-dz,dx),steps=Math.min(5,Math.max(1,Math.floor(len/4.2)));
-      const nx=-dz/(len||1),nz=dx/(len||1);
+      const nx=side*-dz/len,nz=side*dx/len;
       for(let floor=0;floor<floors;floor++){
         const wy=1.25+floor*3;
         if(wy>height-1)continue;
@@ -117,7 +119,7 @@ function addBuildingFeature(feature){
           const t=(j+.5)/steps,wx=a.x+dx*t+nx*.09,wz=a.z+dz*t+nz*.09;
           addWindow(wx,wy,wz,angle,Math.min(1.05,len/steps*.42),1.15);
           if(floor===0&&j===0&&len>8&&balconyInstances.count<balconyInstances.instanceMatrix.count){
-            _dummy.position.set(wx,wy-.62,wz);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();
+            _dummy.position.set(wx+nx*.4,wy-.62,wz+nz*.4);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();
             balconyInstances.setMatrixAt(balconyInstances.count++,_dummy.matrix);
           }
         }
