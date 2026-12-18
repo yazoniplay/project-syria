@@ -38,6 +38,19 @@ syria-geo tile \
 
 The target CRS is deliberately not hard-coded yet. Syria crosses UTM zone boundaries, so the project must evaluate a country-wide coordinate strategy and quantify its distance/scale distortion before selecting one.
 
+## Acquire a small Copernicus DEM area
+
+The GeoPipeline can download a small WGS84 bounding box from the public AWS mirror of Copernicus GLO-90 or GLO-30:
+
+```bash
+syria-geo fetch-copdem \
+  --bbox "33.50,36.25,33.56,36.32" \
+  --resolution-m 90 \
+  --output ./input/copernicus-damascus
+```
+
+The downloader selects intersecting 1° × 1° COG tiles, limits a request to four tiles by default, records SHA-256 checksums, and writes a copernicus-dem-manifest.json with dataset, CRS, vertical datum, retrieval time, license and attribution. GLO-90 is the initial broad-terrain source; GLO-30 Public may have country-specific unavailable tiles. Copernicus DEM is a **Digital Surface Model**, not a bare-earth terrain model: buildings and vegetation can influence elevations. It is suitable as a broad elevation baseline, not as the final source for detailed city ground surfaces. The public AWS buckets are documented in the [AWS Open Data Registry](https://registry.opendata.aws/copernicus-dem/).
+
 ## Tile elevation rasters
 
 Install the optional raster dependencies with `python -m pip install -e ".[dem]"`. Then reproject a georeferenced DEM into the same metric tile grid:
@@ -107,7 +120,7 @@ python -m pytest
 ## Current limitations
 
 - GeoJSON tiling input; the Overpass adapter fetches bounded OSM nodes, ways and tagged multipolygon relations (no PBF ingestion).
-- DEM raster tiling is available through the optional rasterio extra; no vertical-datum conversion or terrain mesh generation yet.
+- Bounded Copernicus GLO-30/GLO-90 acquisition and DEM raster tiling are available; no vertical-datum conversion or terrain mesh generation yet.
 - No Unreal Engine asset generation yet.
 - No automatic choice of Syria's projected CRS.
 - Lower-dimensional clipping contacts are discarded (for example, a road touching a neighbouring tile at one corner does not become a point). Point and multipoint features use deterministic floor-based tile ownership.
