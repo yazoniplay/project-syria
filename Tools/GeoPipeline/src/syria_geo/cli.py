@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from .dem import tile_elevation_raster
+from .copernicus import fetch_copernicus_dem
 from .osm import fetch_osm_geojson
 from .projection import DEFAULT_CANDIDATES, evaluate_projection
 from .tiler import split_geojson
@@ -34,6 +35,15 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--tile-size-m", type=float, default=1000.0)
     build.add_argument("--origin-x", type=float, default=0.0)
     build.add_argument("--origin-y", type=float, default=0.0)
+    copdem = subparsers.add_parser(
+        "fetch-copdem", help="download a bounded Copernicus GLO-30 or GLO-90 DEM area"
+    )
+    copdem.add_argument("--bbox", required=True, help="south,west,north,east in WGS84 degrees")
+    copdem.add_argument("--output", required=True, type=Path, help="download directory")
+    copdem.add_argument("--resolution-m", type=int, choices=[30, 90], default=90)
+    copdem.add_argument("--max-tiles", type=int, default=4)
+    copdem.add_argument("--timeout-seconds", type=int, default=120)
+
     dem = subparsers.add_parser(
         "tile-dem",
         help="reproject a DEM into the deterministic metric tile grid",
@@ -90,6 +100,21 @@ def main() -> None:
         print(
             f"Created {manifest['tile_count']} tiles from "
             f"{manifest['source_feature_count']} source features in {args.output}"
+        )
+    elif args.command == "fetch-copdem":
+        try:
+            bbox = tuple(float(value.strip()) for value in args.bbox.split(","))
+        except ValueError as error:
+            raise SystemExit("--bbox must contain four comma-separated numbers") from error
+        if len(bbox) != 4:
+            raise SystemExit("--bbox must contain exactly four values")
+        manifest = fetch_copernicus_dem(
+            bbox, args.output, resolution_m=args.resolution_m,
+            max_tiles=args.max_tiles, timeout_seconds=args.timeout_seconds,
+        )
+        print(
+            f"Fetched {len(manifest['tiles'])} Copernicus GLO-{args.resolution_m} tiles "
+            f"to {args.output}. Attribution: {manifest['attribution']}"
         )
     elif args.command == "tile-dem":
         manifest = tile_elevation_raster(
