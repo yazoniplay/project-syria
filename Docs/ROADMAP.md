@@ -7,7 +7,7 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 - [x] Define 1:1 full-country vision and PC/mobile target.
 - [x] Define initial chunk-streaming requirements.
 - [x] Establish data licensing and provenance rules.
-- [ ] Choose and pin Unreal Engine version.
+- [x] Bootstrap a content-only Unreal Engine 5.6 project descriptor.
 - [ ] Choose the working CRS and vertical datum for country-wide processing.
 - [x] Add an offline GeoJSON-to-metric-tile preparation tool and automated tests.
 - [x] Add projection-distortion screening with candidate CRS comparisons.
@@ -24,11 +24,13 @@ The roadmap is milestone-based. Do not expand geographic coverage until the curr
 - [x] Complete the live Geofabrik Syria PBF → Damascus extract → GeoJSON → 1 km vector-tile smoke test (32,507 OSM features; 172 tiles).
 - [ ] Validate OSM coverage and geometry in the selected test area.
 - [x] Project OSM roads, buildings and place data into the local metric tile grid.
-- [x] Implement deterministic metric DEM raster tiling (terrain tiles generated; elevation validation remains outstanding).
+- [x] Implement deterministic metric DEM raster tiling (64 elevation tiles generated; elevation validation remains outstanding).
 - [x] Add Unreal-compatible R16 heightmap export with shared vertical-range metadata and nodata rejection.
+- [x] Build a first-tile Unreal import package with terrain, local-metre roads and buildings.
+- [ ] Import the terrain tile into Unreal Editor and verify its dimensions, scale and vertical placement.
 - [ ] Convert coordinates to metric game space in Unreal.
-- [ ] Import a terrain tile and neighbouring tiles into Unreal.
-- [ ] Verify real-world distances, elevations, orientation and tile edges in-engine.
+- [ ] Render road geometry as spline meshes and building footprints as meshes/instances.
+- [ ] Import neighbouring terrain tiles and verify real-world distances, elevations, orientation and tile edges in-engine.
 - [x] Preserve source attribution and dataset provenance in acquisition manifests.
 
 **Exit criteria:** a measured, correctly located test area with no unexplained scale or coordinate errors.
