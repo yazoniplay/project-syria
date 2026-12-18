@@ -5,13 +5,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from .dem import tile_elevation_raster
 from .copernicus import fetch_copernicus_dem
 from .geofabrik import fetch_geofabrik_syria
 from .osm import fetch_osm_geojson
 from .projection import DEFAULT_CANDIDATES, evaluate_projection
 from .tiler import split_geojson
-from .unreal import export_unreal_heightmap
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -136,6 +134,8 @@ def main() -> None:
             f"to {args.output}. Attribution: {manifest['attribution']}"
         )
     elif args.command == "tile-dem":
+        from .dem import tile_elevation_raster
+
         manifest = tile_elevation_raster(
             args.input, args.output, target_crs=args.target_crs,
             tile_size_m=args.tile_size_m, resolution_m=args.resolution_m,
@@ -145,6 +145,8 @@ def main() -> None:
         )
         print(f"Created {manifest['tile_count']} elevation tiles in {args.output}")
     elif args.command == "export-unreal-heightmap":
+        from .unreal import export_unreal_heightmap
+
         metadata = export_unreal_heightmap(
             args.input, args.output,
             min_elevation_m=args.min_elevation_m,
