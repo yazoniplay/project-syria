@@ -370,7 +370,7 @@ const cameraTarget=new THREE.Vector3();
 function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-.12,Math.min(.72,pitch+dy*.003));}
 function updateCamera(){
  cameraTarget.set(player.position.x,player.position.y+1.45,player.position.z);
- const distance=7.2,h=2.0+pitch*5.2;
+ const distance=5.8,h=1.8+pitch*4.4;
  camera.position.set(player.position.x+Math.sin(yaw)*distance,h+player.position.y,player.position.z+Math.cos(yaw)*distance);
  camera.lookAt(cameraTarget);
 }
@@ -379,7 +379,7 @@ const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Spac
 renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>drag=null);
 const lookArea=document.querySelector('#look');lookArea.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};lookArea.setPointerCapture(e.pointerId)});lookArea.addEventListener('pointermove',e=>{if(drag){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});lookArea.addEventListener('pointerup',()=>drag=null);lookArea.addEventListener('pointercancel',()=>drag=null);
 const jumpButton=document.querySelector('#jump');jumpButton.addEventListener('pointerdown',e=>{e.preventDefault();jumpRequested=true;jumpButton.setPointerCapture(e.pointerId);});
-const pad=document.querySelector('#controls'),stick=document.querySelector('#stick');let rect;pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);rect=pad.getBoundingClientRect();move(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))move(e)});function move(e){const dx=e.clientX-(rect.left+rect.width/2),dy=e.clientY-(rect.top+rect.height/2),k=Math.min(1,42/(Math.hypot(dx,dy)||1));joy={x:dx*k/42,y:dy*k/42};stick.style.transform='translate('+dx*k+'px,'+dy*k+'px)'}function reset(){joy={x:0,y:0};stick.style.transform='translate(0,0)'}pad.addEventListener('pointerup',reset);pad.addEventListener('pointercancel',reset);
+const pad=document.querySelector('#controls'),stick=document.querySelector('#stick');let rect=null,movePointer=null;function move(e){if(!rect)return;const dx=e.clientX-(rect.left+rect.width/2),dy=e.clientY-(rect.top+rect.height/2),length=Math.hypot(dx,dy),k=Math.min(1,48/(length||1));joy={x:Math.max(-1,Math.min(1,dx*k/48)),y:Math.max(-1,Math.min(1,dy*k/48))};stick.style.transform='translate('+dx*k+'px,'+dy*k+'px)'}function reset(){joy={x:0,y:0};rect=null;movePointer=null;stick.style.transform='translate(0,0)'}pad.addEventListener('pointerdown',e=>{e.preventDefault();movePointer=e.pointerId;rect=pad.getBoundingClientRect();pad.setPointerCapture(e.pointerId);move(e)});pad.addEventListener('pointermove',e=>{if(e.pointerId===movePointer){e.preventDefault();move(e)} });pad.addEventListener('pointerup',e=>{if(e.pointerId===movePointer)reset()});pad.addEventListener('pointercancel',e=>{if(e.pointerId===movePointer)reset()});
 const clock=new THREE.Clock();let renderFrames=0,renderFailed=false;
 function tick(){
  requestAnimationFrame(tick);
@@ -388,11 +388,12 @@ function tick(){
  const sideways=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;
  const dir=new THREE.Vector3(Math.sin(yaw)*forward+Math.cos(yaw)*sideways,0,-Math.cos(yaw)*forward+Math.sin(yaw)*sideways);
  const moving=dir.lengthSq()>.001;if(moving)dir.normalize();
- const running=!!(keys.ShiftLeft||keys.ShiftRight),speed=running?8.2:4.7;
+ const running=!!(keys.ShiftLeft||keys.ShiftRight),speed=running?14:8.5;
  if(moving){
   const nx=player.position.x+dir.x*speed*dt,nz=player.position.z+dir.z*speed*dt;
-  const blocked=buildingColliders.some(c=>nx>c.minX-.75&&nx<c.maxX+.75&&nz>c.minZ-.75&&nz<c.maxZ+.75);
-  if(!blocked){player.position.x=nx;player.position.z=nz;}
+  // Keep movement responsive while the mapped building footprints are still being refined.
+  // Coarse bounding boxes incorrectly block open alleys around irregular building shapes.
+  player.position.x=nx;player.position.z=nz;
   player.rotation.y=Math.atan2(-dir.x,-dir.z);
  }
  if(jumpRequested&&player.position.y<=.001){verticalVelocity=7.2;}jumpRequested=false;
