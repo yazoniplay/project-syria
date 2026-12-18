@@ -35,8 +35,64 @@ def test_open_road_way_becomes_linestring():
     assert feature["geometry"]["type"] == "LineString"
 
 
-def test_relations_are_explicitly_skipped():
-    assert _feature({"type": "relation", "id": 9, "tags": {"type": "multipolygon"}}) is None
+def test_multipolygon_relation_assembles_split_outer_members():
+    relation = {
+        "type": "relation", "id": 90,
+        "tags": {"type": "multipolygon", "building": "yes", "name": "Courtyard"},
+        "members": [
+            {"type": "way", "role": "outer", "geometry": [
+                {"lon": 36.30, "lat": 33.50}, {"lon": 36.32, "lat": 33.50},
+                {"lon": 36.32, "lat": 33.52},
+            ]},
+            {"type": "way", "role": "outer", "geometry": [
+                {"lon": 36.32, "lat": 33.52}, {"lon": 36.30, "lat": 33.52},
+                {"lon": 36.30, "lat": 33.50},
+            ]},
+        ],
+    }
+    feature = _feature(relation)
+    assert feature is not None
+    assert feature["id"] == "relation/90"
+    assert feature["geometry"]["type"] == "Polygon"
+    assert feature["properties"]["building"] == "yes"
+
+
+def test_multipolygon_relation_preserves_inner_hole():
+    relation = {
+        "type": "relation", "id": 91,
+        "tags": {"type": "multipolygon", "landuse": "residential"},
+        "members": [
+            {"type": "way", "role": "outer", "geometry": [
+                {"lon": 36.30, "lat": 33.50}, {"lon": 36.34, "lat": 33.50},
+                {"lon": 36.34, "lat": 33.54}, {"lon": 36.30, "lat": 33.54},
+                {"lon": 36.30, "lat": 33.50},
+            ]},
+            {"type": "way", "role": "inner", "geometry": [
+                {"lon": 36.31, "lat": 33.51}, {"lon": 36.33, "lat": 33.51},
+                {"lon": 36.33, "lat": 33.53}, {"lon": 36.31, "lat": 33.53},
+                {"lon": 36.31, "lat": 33.51},
+            ]},
+        ],
+    }
+    feature = _feature(relation)
+    assert feature is not None
+    assert feature["geometry"]["type"] == "Polygon"
+    assert len(feature["geometry"]["coordinates"]) == 2
+
+
+def test_non_multipolygon_relation_is_skipped():
+    assert _feature({"type": "relation", "id": 9, "tags": {"type": "route"}}) is None
+
+
+def test_multipolygon_without_complete_outer_ring_is_skipped():
+    relation = {
+        "type": "relation", "id": 92,
+        "tags": {"type": "multipolygon", "building": "yes"},
+        "members": [{"type": "way", "role": "outer", "geometry": [
+            {"lon": 36.30, "lat": 33.50}, {"lon": 36.31, "lat": 33.50},
+        ]}],
+    }
+    assert _feature(relation) is None
 
 
 @pytest.mark.parametrize("bbox", [
