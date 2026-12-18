@@ -205,7 +205,7 @@ function addStreetLamp(x,z,yaw=0){
 const tankBody=new THREE.InstancedMesh(new THREE.CylinderGeometry(.62,.68,1.25,8),new THREE.MeshStandardMaterial({color:0x687d83,roughness:.72}),5000);
 const tankTop=new THREE.InstancedMesh(new THREE.CylinderGeometry(.64,.64,.12,8),new THREE.MeshStandardMaterial({color:0x465b62,roughness:.7}),5000);
 tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);tankBody.castShadow=true;tankTop.castShadow=true;
-const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;const treePlacements=[];
+const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;const treePlacements=[],shrubPlacements=[];
 const widthByType={motorway:17,motorway_link:12,trunk:14,trunk_link:10,primary:11,primary_link:8,secondary:9,secondary_link:7,tertiary:7,tertiary_link:6,residential:5.4,living_street:4.6,unclassified:4.6,service:3.5,footway:2.1,pedestrian:3.0,steps:1.8,cycleway:2.3,path:1.6};
 let roadCount=0,buildingCount=0;
 const seenBuildingFootprints=new Set();
@@ -582,9 +582,10 @@ function addFountains(points){
     const basin=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.22,24),fountainStoneMat);basin.position.set(c.x,.035,c.z);basin.receiveShadow=true;scene.add(basin);
     const water=new THREE.Mesh(new THREE.CircleGeometry(radius-.2,24),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(c.x,.16,c.z);scene.add(water);
     const rim=new THREE.Mesh(new THREE.TorusGeometry(radius-.12,.12,6,28),fountainStoneMat);rim.rotation.x=Math.PI/2;rim.position.set(c.x,.17,c.z);scene.add(rim);
-    const jets=[];
-    for(const p of c.points){const jet=new THREE.Mesh(new THREE.CylinderGeometry(.045,.075,.52,6),fountainJetMat);jet.position.set(p.x,.49,p.z);scene.add(jet);const tip=new THREE.Mesh(new THREE.SphereGeometry(.085,7,5),fountainJetMat);tip.position.set(p.x,.78,p.z);scene.add(tip);jets.push({jet,tip,phase:jets.length*.9});}
-    animatedFountains.push({water,jets,phase:animatedFountains.length*.7});
+    const jets=[],droplets=[];const dropletGeo=new THREE.SphereGeometry(.045,6,5);
+    for(const p of c.points){const jet=new THREE.Mesh(new THREE.CylinderGeometry(.045,.075,.52,6),fountainJetMat);jet.position.set(p.x,.49,p.z);scene.add(jet);const tip=new THREE.Mesh(new THREE.SphereGeometry(.085,7,5),fountainJetMat);tip.position.set(p.x,.78,p.z);scene.add(tip);const phase=jets.length*.9;jets.push({jet,tip,phase});
+      for(let d=0;d<5;d++){const drop=new THREE.Mesh(dropletGeo,fountainJetMat);drop.position.set(p.x,.25,p.z);scene.add(drop);droplets.push({mesh:drop,x:p.x,z:p.z,phase:phase+d*.23,speed:1.15+d*.12,height:1.15+(d%3)*.35});}}
+    animatedFountains.push({water,jets,droplets,phase:animatedFountains.length*.7});
     if(fountainNightLights.length<8){const glow=new THREE.PointLight(0x75d9f0,0,34,2);glow.position.set(c.x,3.2,c.z);scene.add(glow);fountainNightLights.push(glow);}
   }
   return clusters.length;
@@ -699,6 +700,25 @@ function plantParkTrees(pts,wanted){
     const x=minX+rx*(maxX-minX),z=minZ+rz*(maxZ-minZ);
     if(pointInPoly(x,z,pts)){addTree(x,z,.8+rx*.45);placed++;}
   }
+  const shrubWanted=Math.min(180,Math.max(8,Math.round(Math.abs(pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z;},0))/2/24)));
+  for(let tries=0,shrubs=0;tries<shrubWanted*14&&shrubs<shrubWanted;tries++){
+    seed=(seed*1664525+1013904223)>>>0;const x=minX+(seed/4294967296)*(maxX-minX);
+    seed=(seed*1664525+1013904223)>>>0;const z=minZ+(seed/4294967296)*(maxZ-minZ);
+    if(pointInPoly(x,z,pts)&&shrubPlacements.length<900){shrubPlacements.push({x,z,scale:.65+((seed>>>8)&255)/700});shrubs++;}
+  }
+}
+async function buildParkShrubs(){
+  if(!shrubPlacements.length)return;
+  const mat=new THREE.MeshStandardMaterial({color:0x536d3f,roughness:1});
+  const mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.58,1),mat,shrubPlacements.length*3);
+  let index=0;
+  for(const p of shrubPlacements){
+    for(let j=0;j<3;j++){
+      const a=j*Math.PI*2/3+p.x*.03;_dummy.position.set(p.x+Math.cos(a)*.42*p.scale,.42*p.scale+(j%2)*.08,p.z+Math.sin(a)*.32*p.scale);
+      _dummy.rotation.set(0,a,0);_dummy.scale.set(p.scale*(.9+(j%2)*.18),p.scale*(.78+(j%2)*.16),p.scale*(.9+(j%2)*.12));_dummy.updateMatrix();mesh.setMatrixAt(index++,_dummy.matrix);
+    }
+  }
+  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
 }
 function addWaterway(feature){
   const tags=feature.properties||{};
@@ -907,7 +927,7 @@ async function load(){
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
       else if(p.natural==='water'||p.waterway==='river')addWaterway(f);
     }
-    await Promise.all([buildVegetation(),loadPBRTextures()]);
+    await Promise.all([buildVegetation(),buildParkShrubs(),loadPBRTextures()]);
     const fountainCount=addFountains(fountainPoints);
     addRoundaboutRoad();
     // Close multi-road junctions before batching to avoid visible holes at crossings.
@@ -956,6 +976,6 @@ let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0};camera.rotation.set(pitch,yaw,0
 renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>drag=null);
 const lookArea=document.querySelector('#look');lookArea.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};lookArea.setPointerCapture(e.pointerId)});lookArea.addEventListener('pointermove',e=>{if(drag){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});lookArea.addEventListener('pointerup',()=>drag=null);lookArea.addEventListener('pointercancel',()=>drag=null);
 const pad=document.querySelector('#controls'),stick=document.querySelector('#stick');let padRect;pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padRect=pad.getBoundingClientRect();moveStick(e)});pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))moveStick(e)});function moveStick(e){const cx=padRect.left+padRect.width/2,cy=padRect.top+padRect.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=42,k=Math.min(1,max/(len||1));joy={x:dx*k/max,y:dy*k/max};stick.style.transform='translate('+dx*k+'px,'+dy*k+'px)'}function resetPad(){joy={x:0,y:0};stick.style.transform='translate(0,0)'}pad.addEventListener('pointerup',resetPad);pad.addEventListener('pointercancel',resetPad);
-const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}}const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y;const s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;const dir=new THREE.Vector3(s,0,-f);if(dir.lengthSq()>1)dir.normalize();dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,dt*34);camera.position.x=THREE.MathUtils.clamp(camera.position.x,-680,680);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-600,600);camera.position.y=2.1;renderer.render(scene,camera)}tick();
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y;const s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;const dir=new THREE.Vector3(s,0,-f);if(dir.lengthSq()>1)dir.normalize();dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,dt*34);camera.position.x=THREE.MathUtils.clamp(camera.position.x,-680,680);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-600,600);camera.position.y=2.1;renderer.render(scene,camera)}tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
 </script></body></html>
