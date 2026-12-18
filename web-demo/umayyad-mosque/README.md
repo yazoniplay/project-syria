@@ -36,3 +36,14 @@ The three modelled minaret anchors are selected by OSM node ID, not by the Engli
 - `n12420762433` — Minaret of Jesus, southeast; OSM records a 77 m height.
 
 The fourth point, `n12420762435`, carries a misleading English name tag of “Minaret of the Bride” but its Arabic name and Wikidata identity identify Qubbat al-Khazna (the Treasury Dome). It is therefore rendered as the courtyard treasury pavilion, not as a fourth minaret. The three tower silhouettes are architectural blockouts; only the Jesus Minaret's 77 m height is currently source-tagged. The Bride and Qaitbay heights are provisional visual estimates.
+
+## Mapped entrances
+
+The four wall openings and stone arch blockouts are placed from the mapped entrance nodes:
+
+- North: Bab al-Kallaseh — `n3213611699`
+- East: Bab Jiroun / al-Nawfara — `n3213611700`
+- South: Bab al-Ziyada — `n3213620936`
+- West: Bab al-Barid / al-Miskiyya — `n3213620937`
+
+Opening widths and arch profiles are provisional blockout dimensions, not measured gate surveys.
