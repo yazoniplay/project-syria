@@ -1,4 +1,4 @@
-# Project Syria
+# Project Syrias
 
 A realistic, 1:1-scale, free-exploration recreation of Syria for PC and mobile.
 
