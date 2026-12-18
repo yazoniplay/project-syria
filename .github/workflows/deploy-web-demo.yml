@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "web-demo/**"
+      - "Tools/GeoPipeline/src/syria_geo/cli.py"
+      - "Tools/GeoPipeline/src/syria_geo/geofabrik.py"
       - ".github/workflows/deploy-web-demo.yml"
   workflow_dispatch:
 permissions:
