@@ -14,13 +14,14 @@
 #look{position:fixed;right:0;bottom:0;width:52vw;height:58vh;touch-action:none}
 #footer{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:#d4dfe5a8;background:#101820b8;padding:6px 9px;border-radius:8px;pointer-events:auto}#footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 #retry{pointer-events:auto;background:#d9edf4;color:#14212a;border:0;border-radius:9px;padding:7px 10px;font-weight:700;margin-top:8px}
+#lighting{position:fixed;z-index:8;right:12px;top:calc(78px + env(safe-area-inset-top));padding:9px 12px;border:1px solid #ffffff38;border-radius:10px;background:#101820dc;color:#fff;font-size:10px;font-weight:800;letter-spacing:.08em;backdrop-filter:blur(10px)}
 @media(min-width:800px){#controls,#look{display:none}#footer:after{content:" · WASD move · drag to look"}}
 </style>
 </head>
 <body>
 <div id="view"></div>
 <div id="top"><div class="panel"><div class="brand">PROJECT SYRIA</div><div class="sub">UMAYYAD SQUARE · DAMASCUS</div></div><div class="panel status" id="status">Loading packaged Damascus map…</div></div>
-<div id="cross"></div><div id="hint">Loading the offline map tile…</div>
+<button id="lighting" type="button">NIGHT MODE</button><div id="cross"></div><div id="hint">Loading the offline map tile…</div>
 <div id="controls"><div id="stick"></div></div><div id="look"></div>
 <div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · procedural details · prototype build</div>
 <script type="importmap">
@@ -66,6 +67,7 @@ sun.shadow.camera.near=.5;sun.shadow.camera.far=650;
 sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
 const fill=new THREE.DirectionalLight(0xbdd9ec,.38);fill.position.set(90,65,-110);scene.add(fill);
+const nightLights=[];let nightMode=false;const lightingButton=document.querySelector('#lighting');
 const groundGeo=new THREE.PlaneGeometry(1000,1000,100,100);
 groundGeo.rotateX(-Math.PI/2);
 const gp=groundGeo.attributes.position, groundColors=[];
@@ -131,10 +133,32 @@ const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16
 const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,12000);
 const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,12000);
 windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);
-const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x477f91,roughness:.35,metalness:.08})};
+const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),grass:new THREE.MeshStandardMaterial({color:0x71845a,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x477f91,roughness:.35,metalness:.08})};
+const squarePavingMat=new THREE.MeshStandardMaterial({color:0xb7aa92,roughness:.96});
+const fountainStoneMat=new THREE.MeshStandardMaterial({color:0x8e887d,roughness:.82});
+const fountainWaterMat=new THREE.MeshStandardMaterial({color:0x4c9eae,roughness:.24,metalness:.12,transparent:true,opacity:.88});
+const fountainJetMat=new THREE.MeshStandardMaterial({color:0x9cdae0,roughness:.18,transparent:true,opacity:.7,emissive:0x17424a,emissiveIntensity:.3});
 const trunkInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.22,2.3,7),new THREE.MeshStandardMaterial({color:0x65503a,roughness:1}),12000);
 const crownInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(1,9,7),new THREE.MeshStandardMaterial({color:0x526d43,roughness:1}),12000);
 trunkInstances.count=0;crownInstances.count=0;scene.add(trunkInstances,crownInstances);trunkInstances.castShadow=true;crownInstances.castShadow=true;
+const lampPoleMat=new THREE.MeshStandardMaterial({color:0x303b3c,roughness:.72,metalness:.55});
+const lampHeadMat=new THREE.MeshStandardMaterial({color:0x394342,roughness:.55,metalness:.45});
+const lampGlowMat=new THREE.MeshStandardMaterial({color:0xffd49a,emissive:0xffb95e,emissiveIntensity:0,roughness:.25});
+const lampPoleInstances=new THREE.InstancedMesh(new THREE.CylinderGeometry(.075,.13,6.8,8),lampPoleMat,64);
+const lampArmInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.55,.09,.09),lampPoleMat,64);
+const lampHeadInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.72,.2,.42),lampHeadMat,64);
+const lampGlowInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(.14,8,6),lampGlowMat,64);
+for(const inst of [lampPoleInstances,lampArmInstances,lampHeadInstances,lampGlowInstances]){inst.count=0;scene.add(inst);}
+let lampCount=0;
+function addStreetLamp(x,z,yaw=0){
+  if(lampCount>=lampPoleInstances.instanceMatrix.count)return;
+  _dummy.position.set(x,3.4,z);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampPoleInstances.setMatrixAt(lampPoleInstances.count++,_dummy.matrix);
+  _dummy.position.set(x+Math.cos(yaw)*.72,6.55,z-Math.sin(yaw)*.72);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampArmInstances.setMatrixAt(lampArmInstances.count++,_dummy.matrix);
+  _dummy.position.set(x+Math.cos(yaw)*1.42,6.42,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampHeadInstances.setMatrixAt(lampHeadInstances.count++,_dummy.matrix);
+  _dummy.position.set(x+Math.cos(yaw)*1.42,6.29,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampGlowInstances.setMatrixAt(lampGlowInstances.count++,_dummy.matrix);
+  if(nightLights.length<12){const light=new THREE.PointLight(0xffc47a,0,25,2);light.position.set(x+Math.cos(yaw)*1.4,6.1,z-Math.sin(yaw)*1.4);scene.add(light);nightLights.push(light);}
+  lampCount++;
+}
 const tankBody=new THREE.InstancedMesh(new THREE.CylinderGeometry(.62,.68,1.25,8),new THREE.MeshStandardMaterial({color:0x687d83,roughness:.72}),5000);
 const tankTop=new THREE.InstancedMesh(new THREE.CylinderGeometry(.64,.64,.12,8),new THREE.MeshStandardMaterial({color:0x465b62,roughness:.7}),5000);
 tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);tankBody.castShadow=true;tankTop.castShadow=true;
@@ -161,7 +185,7 @@ function ribbonGeometry(points,width,y){
 }
 const markingMat=new THREE.MeshStandardMaterial({color:0xf1e8cf,roughness:.9});
 const curbMat=new THREE.MeshStandardMaterial({color:0x8c877d,roughness:1});
-const markingBatches=[],curbBatches=[],junctionEnds=[];
+const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[];
 function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
 function pointAlong(points,distance){
   let remaining=distance;
@@ -305,9 +329,34 @@ function addLandPolygon(feature,kind){
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
     const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),landMaterials[kind]||landMaterials.residential);
-    mesh.rotation.x=-Math.PI/2;mesh.position.y=-.055;scene.add(mesh);greenCount++;
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=kind==='water'?.012:-.018;scene.add(mesh);greenCount++;
     if(kind==='park'||kind==='garden')plantParkTrees(pts,kind==='park'?12:5);
   }
+}
+function addSquareIsland(feature){
+  const polygons=feature.geometry?.type==='Polygon'?[feature.geometry.coordinates]:feature.geometry?.type==='MultiPolygon'?feature.geometry.coordinates:[];
+  for(const poly of polygons){
+    const ring=poly?.[0];if(!ring||ring.length<4)continue;
+    const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
+    const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
+    const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),squarePavingMat);mesh.rotation.x=-Math.PI/2;mesh.position.y=-.045;mesh.receiveShadow=true;scene.add(mesh);
+    const edge=ribbonGeometry(pts,.42,.105);if(edge)curbBatches.push(edge);
+    const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
+    let perimeter=0;for(let i=1;i<pts.length;i++)perimeter+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z);
+    for(let d=18;d<perimeter;d+=38){const p=pointAlong(pts,d);const dx=center.x-p.x,dz=center.z-p.z,len=Math.hypot(dx,dz)||1;addStreetLamp(p.x+dx/len*3.2,p.z+dz/len*3.2,Math.atan2(-dz,dx));}
+  }
+}
+function addFountains(points){
+  const clusters=[];
+  for(const p of points){let c=clusters.find(q=>Math.hypot(q.x-p.x,q.z-p.z)<8.5);if(!c){c={x:p.x,z:p.z,points:[]};clusters.push(c);}c.points.push(p);c.x=c.points.reduce((v,q)=>v+q.x,0)/c.points.length;c.z=c.points.reduce((v,q)=>v+q.z,0)/c.points.length;}
+  for(const c of clusters){
+    const radius=THREE.MathUtils.clamp(Math.max(...c.points.map(p=>Math.hypot(p.x-c.x,p.z-c.z)))+1.05,1.45,3.2);
+    const basin=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.22,24),fountainStoneMat);basin.position.set(c.x,.035,c.z);basin.receiveShadow=true;scene.add(basin);
+    const water=new THREE.Mesh(new THREE.CircleGeometry(radius-.2,24),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(c.x,.16,c.z);scene.add(water);
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(radius-.12,.12,6,28),fountainStoneMat);rim.rotation.x=Math.PI/2;rim.position.set(c.x,.17,c.z);scene.add(rim);
+    for(const p of c.points){const jet=new THREE.Mesh(new THREE.CylinderGeometry(.045,.075,.52,6),fountainJetMat);jet.position.set(p.x,.49,p.z);scene.add(jet);const tip=new THREE.Mesh(new THREE.SphereGeometry(.085,7,5),fountainJetMat);tip.position.set(p.x,.78,p.z);scene.add(tip);}
+  }
+  return clusters.length;
 }
 function pointInPoly(x,z,pts){let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if(((a.z>z)!==(b.z>z))&&(x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x))inside=!inside;}return inside;}
 function addTree(x,z,scale=1){
@@ -341,6 +390,7 @@ function addWaterway(feature){
 function addRoadFeature(feature){
   const tags=feature.properties||{},g=feature.geometry,tag=tags.highway;
   const lines=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
+  if(tags.junction==='roundabout'){for(const line of lines)roundaboutLines.push(line.map(([lon,lat])=>toLocal(lat,lon)));return;}
   let width=widthByType[tag]||4;
   const taggedWidth=parseFloat(String(tags.width||'').replace(/[^0-9.]/g,''));
   const lanes=parseInt(tags.lanes,10);
@@ -350,6 +400,17 @@ function addRoadFeature(feature){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));
     addRoad(pts,width,tag);
   }
+}
+function addRoundaboutRoad(){
+  if(!roundaboutLines.length)return;
+  const unused=roundaboutLines.map(line=>line.slice());let path=unused.shift();
+  while(unused.length){const end=path[path.length-1];let found=-1,reverse=false;for(let i=0;i<unused.length;i++){const line=unused[i];if(Math.hypot(end.x-line[0].x,end.z-line[0].z)<2){found=i;break;}if(Math.hypot(end.x-line[line.length-1].x,end.z-line[line.length-1].z)<2){found=i;reverse=true;break;}}if(found<0)break;let next=unused.splice(found,1)[0];if(reverse)next.reverse();path.push(...next.slice(1));}
+  if(path.length<4)return;
+  if(Math.hypot(path[0].x-path[path.length-1].x,path[0].z-path[path.length-1].z)<2)path[path.length-1]={...path[0]};
+  const width=15.75;addRoad(path,width,'trunk');
+  const total=path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.z-path[i].z),0);
+  for(const offset of [-4.725,-1.575,1.575,4.725]){const lane=offsetPath(path,offset);for(let d=2;d<total;d+=7.6){const a=pointAlong(lane,d),b=pointAlong(lane,Math.min(d+2.6,total));const g=ribbonGeometry([a,b],.13,.082);if(g)markingBatches.push(g);}}
+  for(const offset of [-7.82,7.82]){const edge=ribbonGeometry(offsetPath(path,offset),.28,.105);if(edge)curbBatches.push(edge);}
 }
 function buildDamasceneMonument(){
   const monument=new THREE.Group();
@@ -495,19 +556,28 @@ async function load(){
     const data=await res.json();
     if(!Array.isArray(data.features))throw Error('Packaged map file is invalid');
     // Draw land cover first, then buildings and roads.
+    const squareFeature=data.features.find(f=>f.properties?.wikidata==='Q7881221'&&f.properties?.place==='square'&&['Polygon','MultiPolygon'].includes(f.geometry?.type));
+    if(squareFeature)addSquareIsland(squareFeature);
     for(const f of data.features){
       const p=f.properties||{};
       if(p.leisure==='park'||p.leisure==='garden'||p.landuse==='village_green')addLandPolygon(f,'park');
+      else if(p.landuse==='grass')addLandPolygon(f,'grass');
       else if(p.landuse==='residential')addLandPolygon(f,'residential');
+      else if(p.natural==='scrub'||p.natural==='wood'||p.natural==='heath')addLandPolygon(f,'grass');
       else if(p.natural==='water'||p.waterway==='river')addLandPolygon(f,'water');
     }
+    const fountainPoints=[];
     for(const f of data.features){
       const p=f.properties||{},g=f.geometry;
       if(p.building)addBuildingFeature(f);
-      else if(p.highway)addRoadFeature(f);
+      else if(p.highway==='street_lamp'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addStreetLamp(q.x,q.z,0);}
+      else if(p.highway&&p.highway!=='traffic_signals'&&p.highway!=='bus_stop'&&p.highway!=='speed_camera')addRoadFeature(f);
+      else if(p.amenity==='fountain'&&g?.type==='Point'){const [lon,lat]=g.coordinates;fountainPoints.push(toLocal(lat,lon));}
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
       else if(p.natural==='water'||p.waterway==='river')addWaterway(f);
     }
+    const fountainCount=addFountains(fountainPoints);
+    addRoundaboutRoad();
     // Close multi-road junctions before batching to avoid visible holes at crossings.
     addJunctionPatches();
     // Merge static geometry into a handful of meshes. This cuts thousands of
@@ -532,8 +602,9 @@ async function load(){
     tankBody.instanceMatrix.needsUpdate=true;tankTop.instanceMatrix.needsUpdate=true;
     windowInstances.instanceMatrix.needsUpdate=true;frameInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;railInstances.instanceMatrix.needsUpdate=true;
     trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
+    for(const inst of [lampPoleInstances,lampArmInstances,lampHeadInstances,lampGlowInstances]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
     if(!buildingCount&&!roadCount)throw Error('The packaged tile contains no supported roads or buildings');
-    status.textContent=buildingCount.toLocaleString()+' buildings · '+roadCount.toLocaleString()+' roads · '+treeCount.toLocaleString()+' trees · '+tankCount.toLocaleString()+' roof tanks';
+    status.textContent=buildingCount.toLocaleString()+' buildings · '+roadCount.toLocaleString()+' roads · '+treeCount.toLocaleString()+' trees · '+fountainCount+' fountain groups · '+lampCount+' lamps';
     hint.textContent='Tap and drag to explore';
     setTimeout(()=>hint.style.opacity='0',4000);
   } catch(e) {
@@ -545,6 +616,8 @@ async function load(){
   }
 }
 await load();
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.16:2.0;hemi.intensity=enabled?.34:1.25;fill.intensity=enabled?.12:.38;scene.background=enabled?new THREE.Color(0x101a2a):skyTexture;renderer.toneMappingExposure=enabled?.88:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.15:0;lampGlowMat.emissiveIntensity=enabled?2.2:0;for(const light of nightLights)light.intensity=enabled?2.0:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>keys[e.code]=true);addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=.42,drag=null,joy={x:0,y:0};camera.rotation.set(pitch,yaw,0,'YXZ');function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}
 renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointermove',e=>{if(drag&&e.pointerType==='mouse'){look(e.clientX-drag.x,e.clientY-drag.y);drag={x:e.clientX,y:e.clientY}}});renderer.domElement.addEventListener('pointerup',()=>drag=null);
