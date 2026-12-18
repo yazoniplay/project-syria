@@ -38,6 +38,18 @@ syria-geo tile \
 
 The target CRS is deliberately not hard-coded yet. Syria crosses UTM zone boundaries, so the project must evaluate a country-wide coordinate strategy and quantify its distance/scale distortion before selecting one.
 
+## Download the complete Syria OSM source extract
+
+For real country-scale work, use Geofabrik’s public Syria PBF extract instead of repeatedly querying Overpass:
+
+```bash
+syria-geo fetch-geofabrik --output ./input/syria-latest.osm.pbf
+osmium extract --strategy=smart --bbox 36.25,33.50,36.32,33.56 ./input/syria-latest.osm.pbf -o ./input/damascus.osm.pbf
+osmium export ./input/damascus.osm.pbf -o ./input/damascus.geojson
+```
+
+The downloader streams the PBF to disk and records its SHA-256, HTTP metadata, retrieval time, ODbL license and attribution. Install the Osmium command-line tool separately for PBF extraction and GeoJSON export. Osmium export assembles multipolygon and boundary relations into multipolygon geometries. Geofabrik public extracts omit contributor usernames, user IDs and changeset IDs. This is the preferred path for country-scale source data; keep Overpass for small one-off queries.
+
 ## Acquire a small Copernicus DEM area
 
 The GeoPipeline can download a small WGS84 bounding box from the public AWS mirror of Copernicus GLO-90 or GLO-30:
@@ -119,7 +131,7 @@ python -m pytest
 
 ## Current limitations
 
-- GeoJSON tiling input; the Overpass adapter fetches bounded OSM nodes, ways and tagged multipolygon relations (no PBF ingestion).
+- GeoJSON tiling input; public Syria PBF acquisition is supported, with Osmium used separately for regional extraction and relation-aware GeoJSON export. A bounded Overpass adapter remains available for small test queries.
 - Bounded Copernicus GLO-30/GLO-90 acquisition and DEM raster tiling are available; no vertical-datum conversion or terrain mesh generation yet.
 - No Unreal Engine asset generation yet.
 - No automatic choice of Syria's projected CRS.
