@@ -42,6 +42,7 @@ jobs:
           git commit -m "data: bundle Damascus OSM test tile"
           git push
       - uses: actions/configure-pages@v5
+      # Each fresh workflow run creates exactly one github-pages artifact.
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web-demo
