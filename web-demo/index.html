@@ -305,6 +305,7 @@ function addRoadMarkings(points,width,kind){
     const g=ribbonGeometry([p0,p1],.11,.073);if(g)markingBatches.push(g);
   }
 }
+const allRoadLines=[];
 function addRoad(points,width,kind){
   if(points.length<2)return;
   const pedestrian=['footway','path','pedestrian','steps','cycleway'].includes(kind);
@@ -317,6 +318,7 @@ function addRoad(points,width,kind){
     const cl=ribbonGeometry(offsetPath(points,width/2+.07),.16,.11),cr=ribbonGeometry(offsetPath(points,-(width/2+.07)),.16,.11);
     if(cl)curbBatches.push(cl);if(cr)curbBatches.push(cr);
   }
+  if(!pedestrian)allRoadLines.push({points,width,kind});
   if(!pedestrian){
     junctionEnds.push({point:points[0],radius:width/2});
     junctionEnds.push({point:points[points.length-1],radius:width/2});
@@ -874,7 +876,49 @@ const TREE_ASSETS=[
   {id:'olive',url:'https://tevy.dev/models/olive-tree/v1/lod1.glb',baseScale:.92},
   {id:'cypress',url:'https://tevy.dev/models/italian-cypress-mature/v1/lod1.glb',baseScale:.56}
 ];
-function addTree(x,z,scale=1){if(treePlacements.length>=2400)return;treePlacements.push({x,z,scale,rotation:Math.sin(x*12.9898+z*78.233)*Math.PI});treeCount=treePlacements.length;}
+function addTree(x,z,scale=1){if(treePlacements.length>=4500)return;treePlacements.push({x,z,scale,rotation:Math.sin(x*12.9898+z*78.233)*Math.PI});treeCount=treePlacements.length;}
+
+// Street trees: a row on the outer edge of each wide, non-motorway road, skipped wherever it
+// would land on another road, inside a building footprint, in the underpass trench or on the
+// central island (which has its own planting).
+function distToPolyline(x,z,pts){
+  let best=Infinity;
+  for(let i=1;i<pts.length;i++){
+    const a=pts[i-1],b=pts[i],dx=b.x-a.x,dz=b.z-a.z,l2=dx*dx+dz*dz||1;
+    const u=THREE.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/l2,0,1);
+    best=Math.min(best,Math.hypot(x-(a.x+dx*u),z-(a.z+dz*u)));
+  }
+  return best;
+}
+function plantStreetTrees(){
+  const SPACING=17,EDGE=3.1;
+  let planted=0;
+  for(const line of allRoadLines){
+    if(line.width<6||['motorway','motorway_link','trunk','service'].includes(line.kind))continue;
+    let total=0;for(let i=1;i<line.points.length;i++)total+=Math.hypot(line.points[i].x-line.points[i-1].x,line.points[i].z-line.points[i-1].z);
+    for(const side of [-1,1]){
+      const row=offsetPath(line.points,side*(line.width/2+EDGE));
+      for(let d=SPACING*.6+(side>0?SPACING/2:0);d<total&&treePlacements.length<4200;d+=SPACING){
+        const p=pointAlong(row,d);
+        if(Math.hypot(p.x,p.z)<70)continue;
+        let blocked=false;
+        for(const other of allRoadLines){
+          if(distToPolyline(p.x,p.z,other.points)<other.width/2+1.6){blocked=true;break;}
+        }
+        if(blocked)continue;
+        for(const tunnel of tunnelRoadFeatures){if(distToPolyline(p.x,p.z,tunnel.points)<22){blocked=true;break;}}
+        if(blocked)continue;
+        for(const c of buildingColliders){
+          if(p.x<c.minX-2.5||p.x>c.maxX+2.5||p.z<c.minZ-2.5||p.z>c.maxZ+2.5)continue;
+          if(pointInPoly(p.x,p.z,c.pts)||distToPolyline(p.x,p.z,c.pts)<2.5){blocked=true;break;}
+        }
+        if(blocked)continue;
+        addTree(p.x,p.z,.85+((Math.abs(Math.floor(p.x*3+p.z*5))%7)/20));planted++;
+      }
+    }
+  }
+  return planted;
+}
 async function buildVegetation(){
   if(!treePlacements.length)return;
   status.textContent='Loading detailed Damascus vegetation…';
@@ -1407,6 +1451,7 @@ async function load(){
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
       else if(p.natural==='water'&&p.water!=='river')addWaterway(f);
     }
+    plantStreetTrees();
     await Promise.all([buildVegetation(),buildParkShrubs(),buildGardenFlowers(),loadPBRTextures()]);
     prepareUnderpass();
     const fountainCount=addFountains(fountainPoints);
