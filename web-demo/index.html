@@ -91,7 +91,8 @@ const roadMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96,map:m
 const sidewalkMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,map:makeSurfaceTexture('#bcb3a2',73)});
 const lanePaintMat=new THREE.MeshStandardMaterial({color:0xe6dfc9,roughness:1});
 
-const buildingPalette=['#c9b99f','#b9aa96','#d4c6ae','#aaa08e','#d8cdbb','#c4b39a','#b5a58e'];
+// Damascus apartment blocks are mostly white, cream and pale stone, with a few ochre and grey ones.
+const buildingPalette=['#eeeadf','#e4ddcc','#f2efe7','#d9d2c3','#cdc8bc','#e7d8b6','#ddceb0','#f5f2ec','#e9e4d8'];
 function makeFacadeTexture(base,seed){
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=512;
   const ctx=canvas.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,512);
@@ -133,15 +134,15 @@ const acGrilleMat=new THREE.MeshStandardMaterial({color:0x596064,roughness:.8,me
 const corniceMat=new THREE.MeshStandardMaterial({color:0xb9a88f,roughness:.95});
 const doorInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,2.2,.16),doorMat,5000);
 const parapetInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.48,.25),parapetMat,12000);
-const sillInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.3,.12,.24),sillMat,55000);
-const acInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.78,.48,.38),acMat,18000);
-const acGrilleInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.52,.22,.025),acGrilleMat,18000);
-const corniceInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.18,.3),corniceMat,18000);
+const sillInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.3,.12,.24),sillMat,110000);
+const acInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.78,.48,.38),acMat,30000);
+const acGrilleInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.52,.22,.025),acGrilleMat,30000);
+const corniceInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.18,.3),corniceMat,40000);
 doorInstances.count=0;parapetInstances.count=0;sillInstances.count=0;acInstances.count=0;acGrilleInstances.count=0;corniceInstances.count=0;scene.add(doorInstances,parapetInstances,sillInstances,acInstances,acGrilleInstances,corniceInstances);
-const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,55000);
-const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,55000);
-const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,12000);
-const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,12000);
+const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,110000);
+const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,110000);
+const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,40000);
+const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,40000);
 windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);
 const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),grass:new THREE.MeshStandardMaterial({color:0x71845a,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x6f9296,roughness:.3,metalness:.08})};
 const squarePavingMat=new THREE.MeshStandardMaterial({color:0xb7aa92,roughness:.96});
@@ -386,7 +387,7 @@ function addBuildingFeature(feature){
     const footprintArea=Math.abs(pts.reduce((sum,p,i)=>{const q=pts[(i+1)%pts.length];return sum+p.x*q.z-q.x*p.z;},0))/2;
     const inferredFloors=kind==='hotel'||kind==='office'?5:
       kind==='university'||kind==='college'?4:
-      footprintArea>1100?4:footprintArea>420?3:footprintArea>150?2:1;
+      footprintArea>1100?8:footprintArea>420?7:footprintArea>150?5:footprintArea>60?3:1;
     const floors=Math.max(1,Math.min(16,Number.isFinite(levels)&&levels>0?Math.round(levels):Number.isFinite(rawH)&&rawH>0?Math.round(rawH/floorHeight):inferredFloors));
     const height=Math.min(60,Math.max(3,Number.isFinite(rawH)&&rawH>0?rawH:floors*floorHeight));
     // Rooftop water tanks are common across Damascus residential blocks.
@@ -443,7 +444,7 @@ function addBuildingFeature(feature){
             _dummy.position.set(ax+nx*.22,wy-.34,az+nz*.22);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();acInstances.setMatrixAt(acInstances.count++,_dummy.matrix);
             _dummy.position.set(ax+nx*.42,wy-.34,az+nz*.42);_dummy.updateMatrix();acGrilleInstances.setMatrixAt(acGrilleInstances.count++,_dummy.matrix);
           }
-          if(floor===0&&j%2===0&&len>8&&balconyInstances.count<balconyInstances.instanceMatrix.count){
+          if(floor>=1&&(j+floor)%2===0&&len>8&&balconyInstances.count<balconyInstances.instanceMatrix.count){
             _dummy.position.set(wx+nx*.48,wy-.72,wz+nz*.48);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();balconyInstances.setMatrixAt(balconyInstances.count++,_dummy.matrix);
             _dummy.position.set(wx+nx*.93,wy-.32,wz+nz*.93);_dummy.rotation.set(0,angle,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();railInstances.setMatrixAt(railInstances.count++,_dummy.matrix);
           }
