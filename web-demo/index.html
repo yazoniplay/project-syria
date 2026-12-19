@@ -32,6 +32,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 import { createHorizon, HAZE, FOG_NEAR, FOG_FAR } from './js/horizon.js';
+import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(HAZE.day,FOG_NEAR,FOG_FAR);
@@ -61,6 +62,7 @@ sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;sun.shadow.camera.updateProje
 scene.add(sun);
 // Sky, Mount Qasioun and the city beyond the mapped tile draw in a separate far-camera pass.
 const horizon=createHorizon({sunPosition:sun.position});
+const spray=createSpray(THREE,{fogColor:HAZE.day,fogNear:FOG_NEAR,fogFar:FOG_FAR});
 const fill=new THREE.DirectionalLight(0xbdd9ec,.38);fill.position.set(90,65,-110);scene.add(fill);
 const nightLights=[];let nightMode=false;const lightingButton=document.querySelector('#lighting');
 const groundGeo=new THREE.PlaneGeometry(1000,1000,64,64);
@@ -789,9 +791,8 @@ function addFountains(points){
     const basin=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.22,24),fountainStoneMat);basin.position.set(c.x,.035,c.z);basin.receiveShadow=true;scene.add(basin);
     const water=new THREE.Mesh(new THREE.CircleGeometry(radius-.2,24),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(c.x,.16,c.z);scene.add(water);
     const rim=new THREE.Mesh(new THREE.TorusGeometry(radius-.12,.12,6,28),fountainStoneMat);rim.rotation.x=Math.PI/2;rim.position.set(c.x,.17,c.z);scene.add(rim);
-    const jets=[],droplets=[];const dropletGeo=new THREE.SphereGeometry(.045,6,5);
-    for(const p of c.points){const jet=new THREE.Mesh(new THREE.CylinderGeometry(.045,.075,.52,6),fountainJetMat);jet.position.set(p.x,.49,p.z);scene.add(jet);const tip=new THREE.Mesh(new THREE.SphereGeometry(.085,7,5),fountainJetMat);tip.position.set(p.x,.78,p.z);scene.add(tip);const phase=jets.length*.9;jets.push({jet,tip,phase});
-      for(let d=0;d<5;d++){const drop=new THREE.Mesh(dropletGeo,fountainJetMat);drop.position.set(p.x,.25,p.z);scene.add(drop);droplets.push({mesh:drop,x:p.x,z:p.z,phase:phase+d*.23,speed:1.15+d*.12,height:1.15+(d%3)*.35});}}
+    const jets=[],droplets=[];
+    c.points.forEach((p,n)=>spray.addJet({x:p.x,z:p.z,y:.25,height:3.4+((n*37)%10)*.18,count:110,spread:.045,size:.15}));
     animatedFountains.push({water,jets,droplets,phase:animatedFountains.length*.7});
     if(fountainNightLights.length<8){const glow=new THREE.PointLight(0x75d9f0,0,34,2);glow.position.set(c.x,3.2,c.z);scene.add(glow);fountainNightLights.push(glow);}
   }
@@ -1107,13 +1108,16 @@ function addRoundaboutDetails(){
   for(const [radius,tube,mat] of [[19.45,.34,ringMat],[16.4,.16,darkRingMat],[12.1,.22,ringMat],[7.2,.16,darkRingMat],[3.3,.28,ringMat]]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,tube,8,128),mat);ring.rotation.x=Math.PI/2;ring.position.set(x,.16,z);group.add(ring);}
   const spokeMat=new THREE.MeshStandardMaterial({color:0xbcb4a4,roughness:.8});
   for(let i=0;i<36;i++){const angle=i*Math.PI*2/36,bar=new THREE.Mesh(new THREE.BoxGeometry(.14,.055,8.5),spokeMat);bar.position.set(x+Math.sin(angle)*11.8,.145,z+Math.cos(angle)*11.8);bar.rotation.y=angle;group.add(bar);}
-  const jets=[],droplets=[],dropGeo=new THREE.SphereGeometry(.055,6,5);
-  for(let i=0;i<16;i++){
-    const angle=i*Math.PI*2/16,radius=i%2?10.4:7.8,jx=x+Math.cos(angle)*radius,jz=z+Math.sin(angle)*radius;
-    const jet=new THREE.Mesh(new THREE.CylinderGeometry(.055,.085,.62,8),fountainJetMat);jet.position.set(jx,.39,jz);group.add(jet);
-    const tip=new THREE.Mesh(new THREE.SphereGeometry(.105,7,5),fountainJetMat);tip.position.set(jx,.73,jz);group.add(tip);jets.push({jet,tip,phase:i*.42});
-    for(let d=0;d<3;d++){const mesh=new THREE.Mesh(dropGeo,fountainJetMat);mesh.position.set(jx,.2,jz);group.add(mesh);droplets.push({mesh,x:jx,z:jz,phase:i*.17+d*.31,speed:1.05+d*.12,height:1.05+(d%2)*.5});}
+  // Tall plumes: one high central jet, then rings of shorter jets leaning outward.
+  spray.addJet({x,z,height:19,count:1500,spread:.022,size:.34});
+  spray.addJet({x,z,height:13,count:700,spread:.07,size:.3});
+  for(const [ring,count,height,tilt,drops,dropSize] of [[5.4,8,11,.1,230,.26],[10,16,7.2,.16,160,.22],[15.6,32,3.8,.24,90,.18]]){
+    for(let i=0;i<count;i++){
+      const angle=i*Math.PI*2/count+(ring>10?Math.PI/count:0);
+      spray.addJet({x:x+Math.cos(angle)*ring,z:z+Math.sin(angle)*ring,y:.2,height,count:drops,spread:.035,tilt,azimuth:angle,size:dropSize});
+    }
   }
+  const jets=[],droplets=[];
   scene.add(group);animatedFountains.push({water,jets,droplets,phase:1.7});
   const glow=new THREE.PointLight(0x82dce9,0,46,1.8);glow.position.set(x,5,z);scene.add(glow);fountainNightLights.push(glow);
 }
@@ -1314,6 +1318,7 @@ async function load(){
     addRoundaboutDetails();
     // Close multi-road junctions before batching to avoid visible holes at crossings.
     addJunctionPatches();
+    scene.add(spray.build());
     // Merge static geometry into a handful of meshes. This cuts thousands of
     // individual building draw calls down to one per facade material on mobile.
     for(let i=0;i<buildingBatches.length;i++){
@@ -1364,7 +1369,7 @@ for(const building of buildingColliders){
     collisionGrid.get(key).push(building);
   }
 }
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='KeyF'&&!e.repeat)setFlying(!flying)});addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0},firstPerson=false;camera.rotation.set(pitch,yaw,0,'YXZ');
@@ -1467,6 +1472,6 @@ function updatePlayer(dt){
   camera.lookAt(target);
  }
 }
-const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);horizon.render(renderer,scene,camera)}tick();
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
 </script></body></html>
