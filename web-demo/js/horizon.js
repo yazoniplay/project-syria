@@ -210,6 +210,101 @@ function buildCityBelt() {
   return group;
 }
 
+// ---- Clouds, sun glow and stars ------------------------------------------------------------------
+// One shader on a camera-centred dome: two cloud layers projected onto planes (scattered cumulus
+// with sun-side lighting, and thin high cirrus), a sun halo, and stars at night. The dome sits
+// beyond Qasioun and the city belt, so mountains and buildings cover it naturally.
+const SKY_VERT = `
+  varying vec3 vDir;
+  void main() {
+    vDir = normalize(position);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+const SKY_FRAG = `
+  precision highp float;
+  varying vec3 vDir;
+  uniform float uTime, uNight, uCover;
+  uniform vec3 uSun;
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.1, 9.3); a *= 0.5; }
+    return v;
+  }
+  float cumulus(vec2 p) {
+    vec2 w = vec2(fbm(p * 0.7 + 3.1), fbm(p * 0.7 + 8.7)) - 0.5;
+    float n = fbm(p + w * 1.2);
+    return smoothstep(uCover, uCover + 0.13, n);
+  }
+  void main() {
+    vec3 d = normalize(vDir);
+    float h = d.y;
+    vec3 rgb = vec3(0.0);
+    float a = 0.0;
+    float day = 1.0 - uNight;
+
+    if (h > 0.0) {
+      // Cumulus layer: perspective-projected onto a plane, drifting slowly with the wind.
+      vec2 p = d.xz / (h + 0.11) * 0.55 + vec2(uTime * 0.012, uTime * 0.004);
+      float dens = cumulus(p);
+      vec2 toSun = normalize(uSun.xz + 1e-4) * 0.09;
+      float lit = clamp(1.0 - (cumulus(p + toSun) - dens) * 2.2, 0.0, 1.0);
+      float thick = smoothstep(0.0, 1.0, dens);
+      vec3 shadow = mix(vec3(0.52, 0.57, 0.67), vec3(0.62, 0.64, 0.68), 1.0 - thick);
+      vec3 bright = vec3(1.0, 0.985, 0.95);
+      vec3 col = mix(shadow, bright, lit * 0.85 + 0.15 * (1.0 - thick));
+      // Silver lining where the cloud is thin and faces the sun.
+      col += vec3(1.0, 0.92, 0.78) * pow(max(dot(d, uSun), 0.0), 6.0) * (1.0 - thick) * 0.35;
+      float fade = smoothstep(0.015, 0.2, h);
+      float ca = dens * fade;
+      // Night: dim, blue-grey clouds.
+      col = mix(col, col * vec3(0.10, 0.13, 0.20) + vec3(0.02, 0.03, 0.05), uNight);
+      rgb += col * ca;
+      a += ca * mix(0.96, 0.8, uNight);
+
+      // Cirrus: thin streaks stretched along the wind.
+      vec2 q = d.xz / (h + 0.32) * vec2(0.5, 1.9) + vec2(uTime * 0.006, 0.0);
+      float ci = smoothstep(0.50, 0.86, fbm(q * 1.3 + 40.0)) * 0.38 * smoothstep(0.04, 0.35, h);
+      vec3 cc = mix(vec3(0.97, 0.97, 0.98), vec3(0.08, 0.11, 0.18), uNight);
+      rgb = rgb * (1.0 - ci) + cc * ci;
+      a = a + ci * (1.0 - a);
+    }
+
+    // Sun halo and disc (day only), added on top of whatever is behind.
+    float sd = max(dot(d, uSun), 0.0);
+    vec3 glow = (vec3(1.0, 0.86, 0.62) * pow(sd, 14.0) * 0.55 + vec3(1.0, 0.95, 0.85) * pow(sd, 400.0) * 3.0
+              + vec3(1.0, 0.8, 0.55) * pow(sd, 3.0) * 0.12) * day;
+    rgb += glow * (1.0 - a * 0.85);
+
+    // Stars: sparse hashed points with a little twinkle-free variation in brightness.
+    if (uNight > 0.01 && h > 0.0) {
+      vec2 sp = vec2(atan(d.z, d.x) * 90.0, asin(clamp(h, 0.0, 1.0)) * 90.0);
+      vec2 cell = floor(sp), f = fract(sp) - 0.5;
+      float r = hash(cell);
+      float star = step(0.985, r) * smoothstep(0.32, 0.0, length(f + (vec2(hash(cell + 7.0), hash(cell + 13.0)) - 0.5) * 0.5));
+      rgb += vec3(0.85, 0.9, 1.0) * star * (0.4 + 0.6 * hash(cell + 3.0)) * uNight * smoothstep(0.02, 0.25, h) * (1.0 - a);
+    }
+    gl_FragColor = vec4(rgb, clamp(a, 0.0, 1.0));
+  }`;
+
+function buildSkyDome(sunPosition) {
+  const uniforms = {
+    uTime: { value: 0 }, uNight: { value: 0 }, uCover: { value: 0.45 },
+    uSun: { value: new THREE.Vector3().copy(sunPosition).normalize() }
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
+    side: THREE.BackSide, transparent: true, depthWrite: false, premultipliedAlpha: true, fog: false
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(30000, 48, 24), mat);
+  mesh.renderOrder = -10; mesh.frustumCulled = false;
+  return { mesh, uniforms };
+}
+
 // ---- Public API ---------------------------------------------------------------------------------
 export function createHorizon({ sunPosition }) {
   const scene = new THREE.Scene();
@@ -232,6 +327,8 @@ export function createHorizon({ sunPosition }) {
   const mountain = buildMountain();
   const city = buildCityBelt();
   scene.add(mountain, city);
+  const skyDome = buildSkyDome(sunPosition);
+  scene.add(skyDome.mesh);
 
   const night = { sky: new THREE.Color(0x0e1726), hemi: .5, sun: .18 };
   function setNight(enabled) {
@@ -240,6 +337,7 @@ export function createHorizon({ sunPosition }) {
     hemi.intensity = enabled ? night.hemi : 1.5;
     sun.intensity = enabled ? night.sun : 2.3;
     city.userData.wall.emissiveIntensity = enabled ? .9 : 0;
+    skyDome.uniforms.uNight.value = enabled ? 1 : 0;
   }
 
   function render(renderer, mainScene, mainCamera) {
@@ -248,6 +346,8 @@ export function createHorizon({ sunPosition }) {
     }
     camera.position.copy(mainCamera.position);
     camera.quaternion.copy(mainCamera.quaternion);
+    skyDome.mesh.position.copy(mainCamera.position);
+    skyDome.uniforms.uTime.value = performance.now() / 1000;
     renderer.autoClear = false;
     renderer.clear();
     renderer.render(scene, camera);
