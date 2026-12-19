@@ -194,21 +194,41 @@ const bedMaterials=[['#2f5f2b',['#d9283f','#f06a8f','#b81d4a']],['#2f5f2b',['#f6
 // Fountain basin floor: pale stone with concentric bands, radial joints and a rose at the centre.
 const basinTexture=(()=>{
   const S=1024,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),R=S/2;
+  let n=77;const r=()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296;};
   g.translate(R,R);
   const disc=(r0,r1,col)=>{g.beginPath();g.arc(0,0,r1*R,0,Math.PI*2);if(r0>0)g.arc(0,0,r0*R,0,Math.PI*2,true);g.fillStyle=col;g.fill('evenodd');};
-  disc(0,1,'#d9d1bd');
-  for(const [a,b,col] of [[.88,1,'#55534e'],[.80,.88,'#e8e1cf'],[.64,.80,'#c8bfa9'],[.58,.64,'#6a6862'],[.42,.58,'#e2dac6'],[.34,.42,'#8b877d']])disc(a,b,col);
-  g.strokeStyle='rgba(70,66,58,.55)';g.lineWidth=2.5;
-  for(let i=0;i<48;i++){const a=i*Math.PI*2/48;g.beginPath();g.moveTo(Math.cos(a)*.64*R,Math.sin(a)*.64*R);g.lineTo(Math.cos(a)*.80*R,Math.sin(a)*.80*R);g.stroke();}
-  for(let i=0;i<24;i++){const a=i*Math.PI*2/24;g.beginPath();g.moveTo(Math.cos(a)*.42*R,Math.sin(a)*.42*R);g.lineTo(Math.cos(a)*.58*R,Math.sin(a)*.58*R);g.stroke();}
-  // Twelve-point star rose
-  g.beginPath();for(let i=0;i<24;i++){const a=i*Math.PI/12-Math.PI/2,rr=(i%2?.17:.34)*R;i?g.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):g.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);}
-  g.closePath();g.fillStyle='#f1ead8';g.fill();g.strokeStyle='#5d5a52';g.lineWidth=4;g.stroke();
-  disc(0,.09,'#8a857a');
+  disc(0,1,'#1f2529');
+  for(const [a,b,col] of [[.90,1,'#2c3338'],[.62,.70,'#272e33'],[.30,.38,'#2c3338']])disc(a,b,col);
+  g.strokeStyle='rgba(150,160,165,.55)';g.lineWidth=3;
+  for(const rr of [.9,.62,.3]){g.beginPath();g.arc(0,0,rr*R,0,Math.PI*2);g.stroke();}
+  for(let i=0;i<16;i++){const a=i*Math.PI/8;g.beginPath();g.moveTo(Math.cos(a)*.3*R,Math.sin(a)*.3*R);g.lineTo(Math.cos(a)*.9*R,Math.sin(a)*.9*R);g.stroke();}
+  g.beginPath();for(let i=0;i<24;i++){const a=i*Math.PI/12-Math.PI/2,rr=(i%2?.14:.3)*R;i?g.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):g.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);}
+  g.closePath();g.fillStyle='#3a444a';g.fill();g.strokeStyle='#9aa4a8';g.lineWidth=3;g.stroke();
+  for(let i=0;i<9000;i++){g.fillStyle=r()<.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.18)';g.fillRect((r()-.5)*S,(r()-.5)*S,2,2);}
   const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;return tex;
 })();
+// Dark granite platform around the pool: pale rays, thin rings and a light border, as on the real circle.
+const platformTexture=(()=>{
+  const S=1024,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),R=S/2;
+  let n=91;const r=()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296;};
+  g.translate(R,R);
+  g.fillStyle='#1d2125';g.beginPath();g.arc(0,0,R,0,Math.PI*2);g.fill();
+  // Alternating dark and slightly lighter wedge tiles.
+  for(let i=0;i<48;i++){g.fillStyle=i%2?'rgba(70,78,84,.35)':'rgba(0,0,0,.12)';g.beginPath();g.moveTo(0,0);g.arc(0,0,R,i*Math.PI/24,(i+1)*Math.PI/24);g.closePath();g.fill();}
+  // Pale star rays (8 broad, 8 narrow).
+  for(let k=0;k<16;k++){
+    const a=k*Math.PI/8,w=k%2?.012:.026;g.fillStyle=k%2?'#6c757a':'#a5acaf';
+    g.beginPath();g.moveTo(Math.cos(a-w)*.66*R,Math.sin(a-w)*.66*R);g.lineTo(Math.cos(a)*.99*R,Math.sin(a)*.99*R);g.lineTo(Math.cos(a+w)*.66*R,Math.sin(a+w)*.66*R);g.closePath();g.fill();
+  }
+  g.strokeStyle='#7d868b';g.lineWidth=3;for(const rr of [.69,.82,.93]){g.beginPath();g.arc(0,0,rr*R,0,Math.PI*2);g.stroke();}
+  g.strokeStyle='#c9c4b6';g.lineWidth=14;g.beginPath();g.arc(0,0,.985*R,0,Math.PI*2);g.stroke();
+  for(let i=0;i<14000;i++){g.fillStyle=r()<.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.2)';g.fillRect((r()-.5)*S,(r()-.5)*S,2,2);}
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;return tex;
+})();
+const platformMat=new THREE.MeshStandardMaterial({map:platformTexture,roughness:.55,metalness:.1});
+const circleLampMat=new THREE.MeshStandardMaterial({color:0xffc46b,emissive:0xffa63a,emissiveIntensity:.5,roughness:.4});
 const basinFloorMat=new THREE.MeshStandardMaterial({map:basinTexture,roughness:.8});
-const poolWaterMat=new THREE.MeshStandardMaterial({color:0x8fb0b4,roughness:.12,metalness:.1,transparent:true,opacity:.42,emissive:0x0b2a30,emissiveIntensity:.05,depthWrite:false});
+const poolWaterMat=new THREE.MeshStandardMaterial({color:0x2b4a55,roughness:.1,metalness:.15,transparent:true,opacity:.62,emissive:0x0b2a30,emissiveIntensity:.05,depthWrite:false});
 const graniteMat=new THREE.MeshStandardMaterial({color:0x4a4945,roughness:.7});
 const copingMat=new THREE.MeshStandardMaterial({color:0xd8d1c0,roughness:.75});
 async function loadPBRTextures(){
@@ -905,7 +925,9 @@ async function buildGardenFlowers(){
 function addFountains(points){
   const clusters=[];
   for(const p of points){let c=clusters.find(q=>Math.hypot(q.x-p.x,q.z-p.z)<8.5);if(!c){c={x:p.x,z:p.z,points:[]};clusters.push(c);}c.points.push(p);c.x=c.points.reduce((v,q)=>v+q.x,0)/c.points.length;c.z=c.points.reduce((v,q)=>v+q.z,0)/c.points.length;}
+  const hub=roundaboutFountainCenter||{x:0,z:0};
   for(const c of clusters){
+    if(Math.hypot(c.x-hub.x,c.z-hub.z)<32)continue; // the central platform replaces the small basins around the pool
     const radius=THREE.MathUtils.clamp(Math.max(...c.points.map(p=>Math.hypot(p.x-c.x,p.z-c.z)))+1.05,1.45,3.2);
     const basin=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.22,24),fountainStoneMat);basin.position.set(c.x,.035,c.z);basin.receiveShadow=true;scene.add(basin);
     const water=new THREE.Mesh(new THREE.CircleGeometry(radius-.2,24),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(c.x,.16,c.z);scene.add(water);
@@ -1265,6 +1287,47 @@ function addRoundaboutDetails(){
       spray.addJet({x:x+Math.cos(angle)*ring,z:z+Math.sin(angle)*ring,y:.2,height,count:drops,spread:.035,tilt,azimuth:angle,size:dropSize});
     }
   }
+  // ---- Layout after the real circle: dark granite platform, eight radial paths, terraced planting
+  // and two rings of amber lamps.
+  const PLAT=30.5;
+  const platform=new THREE.Mesh(new THREE.RingGeometry(radius+.85,PLAT,128,1),platformMat);
+  platform.rotation.x=-Math.PI/2;platform.position.set(x,.14,z);platform.receiveShadow=true;group.add(platform);
+  const platEdge=new THREE.Mesh(new THREE.TorusGeometry(PLAT+.1,.16,6,128),copingMat);platEdge.rotation.x=Math.PI/2;platEdge.position.set(x,.15,z);group.add(platEdge);
+  const PATH_W=2.4,PATH_IN=PLAT,PATH_OUT=45;
+  for(let k=0;k<8;k++){
+    const a=k*Math.PI/4;
+    const path=new THREE.Mesh(new THREE.PlaneGeometry(PATH_W,PATH_OUT-PATH_IN),squarePavingMat);
+    path.position.set(x+Math.cos(a)*(PATH_IN+PATH_OUT)/2,.12,z+Math.sin(a)*(PATH_IN+PATH_OUT)/2);
+    // The plane's long axis (local Y) lies along world -Z once laid flat; turn it onto the radial direction.
+    path.quaternion.setFromEuler(new THREE.Euler(-Math.PI/2,0,0));
+    path.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-a-Math.PI/2));
+    path.receiveShadow=true;group.add(path);
+  }
+  const rand=(()=>{let s=31337;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};})();
+  const nearPath=(ang,rr,half)=>{for(let k=0;k<8;k++){let d=Math.atan2(Math.sin(ang-k*Math.PI/4),Math.cos(ang-k*Math.PI/4));if(Math.abs(d)<Math.PI/2&&Math.abs(Math.sin(d))*rr<half)return true;}return false;};
+  // Terraced planting: dense low shrubs in dark green and plum, leaving the paths clear.
+  const shrubGeo=new THREE.IcosahedronGeometry(.62,1);
+  const shrubMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});
+  const shrubSpots=[];
+  for(const [rr,gap] of [[33.9,1.05],[35.9,1.05],[37.9,1.05],[39.9,1.05]]){
+    const count=Math.floor(Math.PI*2*rr/gap);
+    for(let i=0;i<count;i++){const a=i/count*Math.PI*2+(rr%3)*.2;if(nearPath(a,rr,2.1))continue;shrubSpots.push([a,rr]);}
+  }
+  const shrubs=new THREE.InstancedMesh(shrubGeo,shrubMat,shrubSpots.length);
+  const palette=[0x1f3d1d,0x28502a,0x1b331a,0x3a2342,0x4a2a50,0x2d5a2c].map(c=>new THREE.Color(c));
+  shrubSpots.forEach(([a,rr],i)=>{
+    const s=.85+rand()*.4;
+    _dummy.position.set(x+Math.cos(a)*rr,.3+rand()*.05,z+Math.sin(a)*rr);_dummy.rotation.set(0,rand()*6,0);_dummy.scale.set(s*1.15,s*.78,s*1.15);_dummy.updateMatrix();
+    shrubs.setMatrixAt(i,_dummy.matrix);shrubs.setColorAt(i,palette[Math.floor(rand()*palette.length)]);
+  });
+  shrubs.instanceMatrix.needsUpdate=true;shrubs.instanceColor.needsUpdate=true;shrubs.castShadow=true;shrubs.receiveShadow=true;shrubs.frustumCulled=false;group.add(shrubs);
+  // Amber lamps: two full rings plus a double row along each path.
+  const lampSpots=[];
+  for(const [rr,gap] of [[PLAT+.9,1.9],[42.2,1.9]]){const count=Math.floor(Math.PI*2*rr/gap);for(let i=0;i<count;i++){const a=i/count*Math.PI*2;lampSpots.push([x+Math.cos(a)*rr,z+Math.sin(a)*rr]);}}
+  for(let k=0;k<8;k++){const a=k*Math.PI/4,c=Math.cos(a),s=Math.sin(a);for(const side of [-1,1])for(let d=PATH_IN+1;d<PATH_OUT-.5;d+=2.4)lampSpots.push([x+c*d-s*side*(PATH_W/2+.1),z+s*d+c*side*(PATH_W/2+.1)]);}
+  const lamps=new THREE.InstancedMesh(new THREE.SphereGeometry(.2,8,6),circleLampMat,lampSpots.length);
+  lampSpots.forEach(([lx,lz],i)=>{_dummy.position.set(lx,.5,lz);_dummy.rotation.set(0,0,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lamps.setMatrixAt(i,_dummy.matrix);});
+  lamps.instanceMatrix.needsUpdate=true;lamps.frustumCulled=false;group.add(lamps);
   const jets=[],droplets=[];
   scene.add(group);animatedFountains.push({water,jets,droplets,phase:1.7});
   const glow=new THREE.PointLight(0x82dce9,0,46,1.8);glow.position.set(x,5,z);scene.add(glow);fountainNightLights.push(glow);
@@ -1538,7 +1601,7 @@ for(const building of buildingColliders){
     collisionGrid.get(key).push(building);
   }
 }
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;poolWaterMat.emissive.setHex(enabled?0x1a6f86:0x0b2a30);poolWaterMat.emissiveIntensity=enabled?.7:.05;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;circleLampMat.emissiveIntensity=enabled?4:.5;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;poolWaterMat.emissive.setHex(enabled?0x123c48:0x0b2a30);poolWaterMat.emissiveIntensity=enabled?.22:.05;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='KeyF'&&!e.repeat)setFlying(!flying)});addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0},firstPerson=false;camera.rotation.set(pitch,yaw,0,'YXZ');
