@@ -143,8 +143,39 @@ const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16
 const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,12000);
 const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,12000);
 windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);
-const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),grass:new THREE.MeshStandardMaterial({color:0x71845a,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x477f91,roughness:.35,metalness:.08})};
+const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),grass:new THREE.MeshStandardMaterial({color:0x71845a,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x6f9296,roughness:.3,metalness:.08})};
 const squarePavingMat=new THREE.MeshStandardMaterial({color:0xb7aa92,roughness:.96});
+
+// Parterre beds: dense flower carpets in the three colour schemes seen around the fountain
+// (red/pink, yellow/orange, white/violet). UVs follow world metres, so one tile covers 4 m.
+const bedMaterials=[['#2f5f2b',['#d9283f','#f06a8f','#b81d4a']],['#2f5f2b',['#f6c62d','#f08a1c','#ffe36b']],['#2f5f2b',['#f4f1e8','#8c5bc4','#c9a6e8']]].map(([base,dots],k)=>{
+  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  g.fillStyle=base;g.fillRect(0,0,256,256);
+  let s=9100+k*77;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+  for(let i=0;i<1400;i++){g.fillStyle=dots[Math.floor(r()*dots.length)];g.beginPath();g.arc(r()*256,r()*256,2+r()*3.4,0,Math.PI*2);g.fill();}
+  const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(.25,.25);tex.colorSpace=THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({map:tex,roughness:1});
+});
+// Fountain basin floor: pale stone with concentric bands, radial joints and a rose at the centre.
+const basinTexture=(()=>{
+  const S=1024,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),R=S/2;
+  g.translate(R,R);
+  const disc=(r0,r1,col)=>{g.beginPath();g.arc(0,0,r1*R,0,Math.PI*2);if(r0>0)g.arc(0,0,r0*R,0,Math.PI*2,true);g.fillStyle=col;g.fill('evenodd');};
+  disc(0,1,'#d9d1bd');
+  for(const [a,b,col] of [[.88,1,'#55534e'],[.80,.88,'#e8e1cf'],[.64,.80,'#c8bfa9'],[.58,.64,'#6a6862'],[.42,.58,'#e2dac6'],[.34,.42,'#8b877d']])disc(a,b,col);
+  g.strokeStyle='rgba(70,66,58,.55)';g.lineWidth=2.5;
+  for(let i=0;i<48;i++){const a=i*Math.PI*2/48;g.beginPath();g.moveTo(Math.cos(a)*.64*R,Math.sin(a)*.64*R);g.lineTo(Math.cos(a)*.80*R,Math.sin(a)*.80*R);g.stroke();}
+  for(let i=0;i<24;i++){const a=i*Math.PI*2/24;g.beginPath();g.moveTo(Math.cos(a)*.42*R,Math.sin(a)*.42*R);g.lineTo(Math.cos(a)*.58*R,Math.sin(a)*.58*R);g.stroke();}
+  // Twelve-point star rose
+  g.beginPath();for(let i=0;i<24;i++){const a=i*Math.PI/12-Math.PI/2,rr=(i%2?.17:.34)*R;i?g.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):g.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);}
+  g.closePath();g.fillStyle='#f1ead8';g.fill();g.strokeStyle='#5d5a52';g.lineWidth=4;g.stroke();
+  disc(0,.09,'#8a857a');
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;return tex;
+})();
+const basinFloorMat=new THREE.MeshStandardMaterial({map:basinTexture,roughness:.8});
+const poolWaterMat=new THREE.MeshStandardMaterial({color:0x8fb0b4,roughness:.12,metalness:.1,transparent:true,opacity:.42,emissive:0x0b2a30,emissiveIntensity:.05,depthWrite:false});
+const graniteMat=new THREE.MeshStandardMaterial({color:0x4a4945,roughness:.7});
+const copingMat=new THREE.MeshStandardMaterial({color:0xd8d1c0,roughness:.75});
 async function loadPBRTextures(){
   const loader=new THREE.TextureLoader();
   const load=(path,color=false)=>loader.loadAsync('./assets/materials/'+path).then(t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;});
@@ -177,7 +208,7 @@ async function loadPBRTextures(){
   roadMat.needsUpdate=true;sidewalkMat.needsUpdate=true;squarePavingMat.needsUpdate=true;
 }
 const fountainStoneMat=new THREE.MeshStandardMaterial({color:0x8e887d,roughness:.82});
-const fountainWaterMat=new THREE.MeshStandardMaterial({color:0x4c9eae,roughness:.24,metalness:.12,transparent:true,opacity:.88});
+const fountainWaterMat=new THREE.MeshStandardMaterial({color:0x78a3a8,roughness:.24,metalness:.12,transparent:true,opacity:.88});
 const fountainJetMat=new THREE.MeshStandardMaterial({color:0xb8e8ed,roughness:.16,transparent:true,opacity:.76,emissive:0x17424a,emissiveIntensity:.3});
 const waterCanvas=document.createElement('canvas');waterCanvas.width=256;waterCanvas.height=256;
 const waterCtx=waterCanvas.getContext('2d');waterCtx.fillStyle='#438b9b';waterCtx.fillRect(0,0,256,256);
@@ -723,8 +754,10 @@ function addLandPolygon(feature,kind){
       roundaboutFountainRadius=THREE.MathUtils.clamp(pts.reduce((sum,p)=>sum+Math.hypot(p.x-center.x,p.z-center.z),0)/pts.length,18,21);
     }
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
-    const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),landMaterials[kind]||landMaterials.residential);
-    mesh.rotation.x=-Math.PI/2;mesh.position.y=kind==='water'?.012:-.018;mesh.receiveShadow=true;scene.add(mesh);greenCount++;
+    const isBed=kind==='garden'&&area<=900&&area>20;
+    const bedMat=isBed?bedMaterials[Math.floor(Math.abs(center.x*13+center.z*7))%bedMaterials.length]:null;
+    const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),bedMat||landMaterials[kind]||landMaterials.residential);
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=kind==='water'?.012:isBed?.02:-.018;mesh.receiveShadow=true;scene.add(mesh);greenCount++;
     if(kind==='park'){
       const wanted=THREE.MathUtils.clamp(Math.round(area/92),7,54);
       plantParkTrees(pts,wanted);
@@ -745,7 +778,7 @@ function addSquareIsland(feature){
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
-    const lawnMat=new THREE.MeshStandardMaterial({color:0x627a4d,roughness:1});
+    const lawnMat=new THREE.MeshStandardMaterial({color:0x5b9143,roughness:1});
     const lawn=new THREE.Mesh(new THREE.ShapeGeometry(shape),lawnMat);lawn.rotation.x=-Math.PI/2;lawn.position.y=-.038;lawn.receiveShadow=true;scene.add(lawn);
 
     // Keep the mapped circular walkways and island edge; the garden plots themselves
@@ -1102,12 +1135,18 @@ function addRoundaboutDetails(){
   if(!roundaboutFountainCenter)return;
   const {x,z}=roundaboutFountainCenter,group=new THREE.Group();
   const radius=roundaboutFountainRadius;
-  const paving=new THREE.Mesh(new THREE.RingGeometry(radius+.25,radius+2.55,128),squarePavingMat);paving.rotation.x=-Math.PI/2;paving.position.set(x,.035,z);group.add(paving);
-  const water=new THREE.Mesh(new THREE.CircleGeometry(radius,128),fountainWaterMat);water.rotation.x=-Math.PI/2;water.position.set(x,.065,z);group.add(water);
-  const ringMat=new THREE.MeshStandardMaterial({color:0xd0c8b7,roughness:.7,metalness:.08}),darkRingMat=new THREE.MeshStandardMaterial({color:0x777b76,roughness:.82});
-  for(const [radius,tube,mat] of [[19.45,.34,ringMat],[16.4,.16,darkRingMat],[12.1,.22,ringMat],[7.2,.16,darkRingMat],[3.3,.28,ringMat]]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,tube,8,128),mat);ring.rotation.x=Math.PI/2;ring.position.set(x,.16,z);group.add(ring);}
-  const spokeMat=new THREE.MeshStandardMaterial({color:0xbcb4a4,roughness:.8});
-  for(let i=0;i<36;i++){const angle=i*Math.PI*2/36,bar=new THREE.Mesh(new THREE.BoxGeometry(.14,.055,8.5),spokeMat);bar.position.set(x+Math.sin(angle)*11.8,.145,z+Math.cos(angle)*11.8);bar.rotation.y=angle;group.add(bar);}
+  const paving=new THREE.Mesh(new THREE.RingGeometry(radius+.9,radius+2.9,128),squarePavingMat);paving.rotation.x=-Math.PI/2;paving.position.set(x,.035,z);group.add(paving);
+  const floor=new THREE.Mesh(new THREE.CircleGeometry(radius,128),basinFloorMat);floor.rotation.x=-Math.PI/2;floor.position.set(x,.05,z);floor.receiveShadow=true;group.add(floor);
+  const water=new THREE.Mesh(new THREE.CircleGeometry(radius,128),poolWaterMat);water.rotation.x=-Math.PI/2;water.position.set(x,.2,z);group.add(water);
+  // Raised granite kerb with a pale stone coping.
+  const kerb=(r0,r1,h,mat,y)=>{
+    const sh=new THREE.Shape();sh.absarc(0,0,r1,0,Math.PI*2,false);
+    const hole=new THREE.Path();hole.absarc(0,0,r0,0,Math.PI*2,true);sh.holes.push(hole);
+    const m=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:h,bevelEnabled:false,curveSegments:96}),mat);
+    m.rotation.x=-Math.PI/2;m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);
+  };
+  kerb(radius-.05,radius+.9,.5,graniteMat,0);
+  kerb(radius+.25,radius+.95,.08,copingMat,.5);
   // Tall plumes: one high central jet, then rings of shorter jets leaning outward.
   spray.addJet({x,z,height:19,count:1500,spread:.022,size:.34});
   spray.addJet({x,z,height:13,count:700,spread:.07,size:.3});
@@ -1389,7 +1428,7 @@ for(const building of buildingColliders){
     collisionGrid.get(key).push(building);
   }
 }
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;poolWaterMat.emissive.setHex(enabled?0x1a6f86:0x0b2a30);poolWaterMat.emissiveIntensity=enabled?.7:.05;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='KeyF'&&!e.repeat)setFlying(!flying)});addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0},firstPerson=false;camera.rotation.set(pitch,yaw,0,'YXZ');
