@@ -238,7 +238,7 @@ const SKY_FRAG = `
   float cumulus(vec2 p) {
     vec2 w = vec2(fbm(p * 0.7 + 3.1), fbm(p * 0.7 + 8.7)) - 0.5;
     float n = fbm(p + w * 1.2);
-    return smoothstep(uCover, uCover + 0.13, n);
+    return smoothstep(uCover, uCover + 0.17, n);
   }
   void main() {
     vec3 d = normalize(vDir);
@@ -249,7 +249,7 @@ const SKY_FRAG = `
 
     if (h > 0.0) {
       // Cumulus layer: perspective-projected onto a plane, drifting slowly with the wind.
-      vec2 p = d.xz / (h + 0.11) * 0.55 + vec2(uTime * 0.012, uTime * 0.004);
+      vec2 p = d.xz / (h + 0.09) * 0.8 + vec2(uTime * 0.012, uTime * 0.004);
       float dens = cumulus(p);
       vec2 toSun = normalize(uSun.xz + 1e-4) * 0.09;
       float lit = clamp(1.0 - (cumulus(p + toSun) - dens) * 2.2, 0.0, 1.0);
@@ -259,7 +259,7 @@ const SKY_FRAG = `
       vec3 col = mix(shadow, bright, lit * 0.85 + 0.15 * (1.0 - thick));
       // Silver lining where the cloud is thin and faces the sun.
       col += vec3(1.0, 0.92, 0.78) * pow(max(dot(d, uSun), 0.0), 6.0) * (1.0 - thick) * 0.35;
-      float fade = smoothstep(0.015, 0.2, h);
+      float fade = smoothstep(0.0, 0.1, h);
       float ca = dens * fade;
       // Night: dim, blue-grey clouds.
       col = mix(col, col * vec3(0.10, 0.13, 0.20) + vec3(0.02, 0.03, 0.05), uNight);
@@ -293,7 +293,7 @@ const SKY_FRAG = `
 
 function buildSkyDome(sunPosition) {
   const uniforms = {
-    uTime: { value: 0 }, uNight: { value: 0 }, uCover: { value: 0.45 },
+    uTime: { value: 0 }, uNight: { value: 0 }, uCover: { value: 0.36 },
     uSun: { value: new THREE.Vector3().copy(sunPosition).normalize() }
   };
   const mat = new THREE.ShaderMaterial({
