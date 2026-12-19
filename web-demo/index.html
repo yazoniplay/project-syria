@@ -32,6 +32,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 import { createHorizon, HAZE, FOG_NEAR, FOG_FAR } from './js/horizon.js';
+import { createTreeModels } from './js/trees.js';
 import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();
@@ -871,11 +872,6 @@ function addFountains(points){
   return clusters.length;
 }
 function pointInPoly(x,z,pts){let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if(((a.z>z)!==(b.z>z))&&(x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x))inside=!inside;}return inside;}
-const TREE_ASSETS=[
-  {id:'plane',url:'https://tevy.dev/models/plane-tree/v1/lod1.glb',baseScale:.52},
-  {id:'olive',url:'https://tevy.dev/models/olive-tree/v1/lod1.glb',baseScale:.92},
-  {id:'cypress',url:'https://tevy.dev/models/italian-cypress-mature/v1/lod1.glb',baseScale:.56}
-];
 function addTree(x,z,scale=1){if(treePlacements.length>=4500)return;treePlacements.push({x,z,scale,rotation:Math.sin(x*12.9898+z*78.233)*Math.PI});treeCount=treePlacements.length;}
 
 // Street trees: a row on the outer edge of each wide, non-motorway road, skipped wherever it
@@ -921,51 +917,37 @@ function plantStreetTrees(){
 }
 async function buildVegetation(){
   if(!treePlacements.length)return;
-  status.textContent='Loading detailed Damascus vegetation…';
-  const loader=new GLTFLoader();
-  const loaded=(await Promise.all(TREE_ASSETS.map(async asset=>{try{return {...asset,root:(await loader.loadAsync(asset.url)).scene};}catch(error){console.warn('Vegetation asset failed:',asset.id,error);return null;}}))).filter(Boolean);
-  if(!loaded.length){
-    console.warn('Using built-in tree models because external assets failed.');
-    const bark=new THREE.MeshStandardMaterial({color:0x59432f,roughness:1}),leaves=new THREE.MeshStandardMaterial({color:0x587247,roughness:1});
-    const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.27,3.8,9),bark,treePlacements.length);
-    const crown=new THREE.InstancedMesh(new THREE.SphereGeometry(1,10,8),leaves,treePlacements.length*5);
-    for(let i=0;i<treePlacements.length;i++){const p=treePlacements[i],s=p.scale;
-      _dummy.position.set(p.x,1.9*s,p.z);_dummy.rotation.set(0,p.rotation,0);_dummy.scale.set(s,s,s);_dummy.updateMatrix();trunk.setMatrixAt(i,_dummy.matrix);
-      for(let j=0;j<5;j++){const a=j*Math.PI*2/5+(i%7)*.13,r=j===0?0:1.05*s;
-        _dummy.position.set(p.x+Math.cos(a)*r,(j===0?3.7:3.15+(j%2)*.75)*s,p.z+Math.sin(a)*r);
-        _dummy.rotation.set(0,0,0);_dummy.scale.set((j===0?1.55:1.15)*s,(j===0?1.35:1.05)*s,(j===0?1.45:1.1)*s);_dummy.updateMatrix();crown.setMatrixAt(i*5+j,_dummy.matrix);
-      }
-    }
-    trunk.instanceMatrix.needsUpdate=true;crown.instanceMatrix.needsUpdate=true;trunk.computeBoundingSphere();crown.computeBoundingSphere();scene.add(trunk,crown);
-    treeCount=treePlacements.length;return;
-  }
-  const groups=loaded.map(asset=>({asset,placements:[]}));
-  const weight=a=>a.id==='plane'?.64:a.id==='olive'?.23:.13;
-  const totalWeight=loaded.reduce((sum,a)=>sum+weight(a),0);
+  // Procedural trees (js/trees.js): branching trunks with alpha-cut leaf cards. They need no
+  // network assets, so every device renders the same planting.
+  const models=createTreeModels(THREE);
+  const species=[['plane',.58],['olive',.24],['cypress',.18]];
+  const groups=new Map();
   for(const p of treePlacements){
-    let roll=Math.abs(Math.sin(p.x*12.9898+p.z*78.233))*totalWeight;
-    let group=groups[0];
-    for(const candidate of groups){roll-=weight(candidate.asset);if(roll<=0){group=candidate;break;}}
-    group.placements.push({...p,scale:p.scale*group.asset.baseScale});
+    const h=Math.abs(Math.sin(p.x*12.9898+p.z*78.233));
+    let roll=h*species.reduce((a,s)=>a+s[1],0),kind=species[0][0];
+    for(const [k,w] of species){roll-=w;if(roll<=0){kind=k;break;}}
+    const variant=Math.floor((Math.abs(Math.sin(p.x*4.1+p.z*9.7))*997)%models[kind].length);
+    const key=kind+':'+variant;
+    if(!groups.has(key))groups.set(key,{parts:models[kind][variant],list:[]});
+    groups.get(key).list.push(p);
   }
-  for(const group of groups){
-    if(!group.placements.length)continue;
-    const root=group.asset.root;root.updateMatrixWorld(true);
-    const bounds=new THREE.Box3().setFromObject(root),groundOffset=-bounds.min.y;
-    root.traverse(source=>{
-      if(!source.isMesh||!source.geometry||!source.material)return;
-      const inst=new THREE.InstancedMesh(source.geometry,source.material,group.placements.length);
-      inst.castShadow=true;inst.receiveShadow=true;inst.count=group.placements.length;
-      for(let i=0;i<group.placements.length;i++){
-        const p=group.placements[i];
-        const position=new THREE.Vector3(p.x,groundOffset*p.scale,p.z);
-        const rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),p.rotation);
-        const scale=new THREE.Vector3(p.scale,p.scale,p.scale);
-        const placement=new THREE.Matrix4().compose(position,rotation,scale);
-        inst.setMatrixAt(i,placement.multiply(source.matrixWorld));
-      }
-      inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();scene.add(inst);
-    });
+  const color=new THREE.Color(),m4=new THREE.Matrix4(),q=new THREE.Quaternion(),yAxis=new THREE.Vector3(0,1,0);
+  for(const {parts,list} of groups.values()){
+    for(const part of parts){
+      const inst=new THREE.InstancedMesh(part.geometry,part.material,list.length);
+      inst.castShadow=true;inst.receiveShadow=true;
+      list.forEach((p,i)=>{
+        q.setFromAxisAngle(yAxis,p.rotation);
+        const s=p.scale*(1+(Math.sin(p.x*3.3+p.z*1.7)*.08));
+        m4.compose(new THREE.Vector3(p.x,baseGroundY(p.x,p.z),p.z),q,new THREE.Vector3(s,s*(1+Math.sin(p.z*5.1)*.06),s));
+        inst.setMatrixAt(i,m4);
+        const tone=.86+Math.abs(Math.sin(p.x*7.7+p.z*2.9))*.26;
+        color.setRGB(tone,tone*(part.foliage?1+Math.sin(p.x+p.z)*.05:1),tone*.96);inst.setColorAt(i,color);
+      });
+      inst.instanceMatrix.needsUpdate=true;if(inst.instanceColor)inst.instanceColor.needsUpdate=true;
+      inst.frustumCulled=false;
+      scene.add(inst);
+    }
   }
   treeCount=treePlacements.length;
 }
