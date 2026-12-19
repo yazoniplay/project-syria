@@ -633,6 +633,34 @@ function addLandmarkBuildings(data){
         addUplight(g,x,.8,front+.35);
       }
       addUplight(g,-w*.28,.8,-d*.36);addUplight(g,w*.28,.8,-d*.36);
+
+      // The long side and rear walls carry the same pointed-arch arcade as the front, so no
+      // elevation of the white-stone podium is left as a blank wall.
+      const arcade=(x,z,yaw,run)=>{
+        const face=new THREE.Group();face.position.set(x,0,z);face.rotation.y=yaw;g.add(face);
+        const n=Math.max(2,Math.floor(run/9));
+        for(let i=0;i<n;i++){
+          const lx=-run/2+(i+.5)*run/n;
+          addPointedArch(face,lx,2.9,0,5.4,5.4,.3);
+          addPointedArch(face,lx,8.4,0,3.6,2.6,.22);
+          box(face,.6,8.0,.55,paleStone,lx+run/n/2,6.7,.1);
+        }
+      };
+      arcade(-w*.46,-d*.015,-Math.PI/2,d*.78);
+      arcade(w*.46,-d*.015,Math.PI/2,d*.78);
+      arcade(0,-d*.425,Math.PI,w*.88);
+      // Vertical pilasters break up the tall plain auditorium block.
+      for(let i=0;i<9;i++){
+        const x=-w*.13-w*.39/2+(i+.5)*w*.39/9;
+        box(g,.9,33,.5,stone,x,24,d*.14+.15);
+        box(g,.9,33,.5,stone,x,24,-d*.29-.15);
+      }
+      // Low parapet around the flat podium roof.
+      const rz=d*.82,rx=w*.9;
+      box(g,rx,.9,.4,paleStone,0,10.9,-d*.015+rz/2);
+      box(g,rx,.9,.4,paleStone,0,10.9,-d*.015-rz/2);
+      box(g,.4,.9,rz,paleStone,rx/2,10.9,-d*.015);
+      box(g,.4,.9,rz,paleStone,-rx/2,10.9,-d*.015);
     }
   }
   // National Library: stacked, cantilevered stone masses and a recessed dark band.
@@ -701,7 +729,15 @@ function addLandmarkBuildings(data){
       const {root:g,w,d}=place(fp);
       addFootprintBase(g,fp,2.1,concrete);
       box(g,w*.96,3.8,d*.9,paleStone,0,4.05,0);
-      box(g,w*.88,23,d*.69,blueGlass,0,17.45,-d*.015);
+      const radioGlass=new THREE.MeshStandardMaterial({color:0x5b8db0,roughness:.22,metalness:.32});
+      box(g,w*.88,23,d*.69,radioGlass,0,17.45,-d*.015);
+      box(g,w*.9,.7,d*.71,paleStone,0,29.2,-d*.015);
+      box(g,w*.22,3.2,d*.2,concrete,w*.18,31.1,-d*.015);
+      for(let j=0;j<=14;j++){
+        const x=-w*.44+j*w*.88/14;
+        box(g,.28,23,.3,paleStone,x,17.45,d*.33);
+        box(g,.28,23,.3,paleStone,x,17.45,-d*.36);
+      }
       box(g,w*.9,.55,d*.71,darkStone,0,6.3,-d*.015);
       for(let floor=0;floor<6;floor++){
         const y=7.8+floor*3.55;
