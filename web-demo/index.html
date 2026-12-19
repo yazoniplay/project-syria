@@ -52,7 +52,7 @@ renderer.toneMappingExposure=1.18;
 renderer.shadowMap.enabled=false;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 host.appendChild(renderer.domElement);
-const hemi=new THREE.HemisphereLight(0xe0edfa,0x766a59,1.25);scene.add(hemi);
+const hemi=new THREE.HemisphereLight(0xece9e2,0x8a7a62,1.25);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe6c6,2.0);
 sun.position.set(-115,175,85);sun.castShadow=true;
 sun.shadow.mapSize.set(isSmallScreen?1024:2048,isSmallScreen?1024:2048);
@@ -64,7 +64,7 @@ scene.add(sun);
 // Sky, Mount Qasioun and the city beyond the mapped tile draw in a separate far-camera pass.
 const horizon=createHorizon({sunPosition:sun.position});
 const spray=createSpray(THREE,{fogColor:HAZE.day,fogNear:FOG_NEAR,fogFar:FOG_FAR});
-const fill=new THREE.DirectionalLight(0xbdd9ec,.38);fill.position.set(90,65,-110);scene.add(fill);
+const fill=new THREE.DirectionalLight(0xd9dfe2,.38);fill.position.set(90,65,-110);scene.add(fill);
 const nightLights=[];let nightMode=false;const lightingButton=document.querySelector('#lighting');
 const groundGeo=new THREE.PlaneGeometry(1000,1000,64,64);
 groundGeo.rotateX(-Math.PI/2);
@@ -72,12 +72,30 @@ const gp=groundGeo.attributes.position, groundColors=[];
 for(let i=0;i<gp.count;i++){
   const x=gp.getX(i),z=gp.getZ(i);
   gp.setY(i,-.12);
-  const grain=.006*Math.sin(x*1.73+z*.91);
-  const c=new THREE.Color().setRGB(.58+grain,.57+grain,.45+grain);
+  const macro=.07*Math.sin(x*.021+z*.013)*Math.cos(z*.017-x*.009)+.04*Math.sin(x*.063+z*.051);
+  const c=new THREE.Color().setRGB(.94+macro,.92+macro,.86+macro);
   groundColors.push(c.r,c.g,c.b);
 }
 groundGeo.setAttribute('color',new THREE.Float32BufferAttribute(groundColors,3));
-const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));ground.receiveShadow=true;scene.add(ground);
+// Paving for open ground: 1 m limestone slabs with joints, tonal variation and dust staining.
+// One 512 px tile covers 8 m, repeated across the 1 km ground plane.
+const groundPaving=(()=>{
+  const S=512,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+  let n=4242;const r=()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296;};
+  g.fillStyle='#d3cdbd';g.fillRect(0,0,S,S);
+  const slab=S/8;
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const v=(r()-.5)*26;
+    g.fillStyle=`rgb(${211+v},${205+v},${189+v})`;g.fillRect(x*slab,y*slab,slab,slab);
+    for(let k=0;k<40;k++){g.fillStyle=`rgba(${r()<.5?'90,80,60':'255,250,235'},${.03+r()*.05})`;g.fillRect(x*slab+r()*slab,y*slab+r()*slab,2+r()*7,2+r()*7);}
+  }
+  g.strokeStyle='rgba(110,100,80,.32)';g.lineWidth=1.5;
+  for(let i=0;i<=8;i++){g.beginPath();g.moveTo(i*slab,0);g.lineTo(i*slab,S);g.stroke();g.beginPath();g.moveTo(0,i*slab);g.lineTo(S,i*slab);g.stroke();}
+  for(let i=0;i<14;i++){const grd=g.createRadialGradient(r()*S,r()*S,0,r()*S,r()*S,60+r()*90);grd.addColorStop(0,'rgba(120,105,80,.10)');grd.addColorStop(1,'rgba(120,105,80,0)');g.fillStyle=grd;g.fillRect(0,0,S,S);}
+  const tex=new THREE.CanvasTexture(g.canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(125,125);
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return tex;
+})();
+const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColors:true,map:groundPaving,roughness:.95}));ground.receiveShadow=true;scene.add(ground);
 // The spawn anchor is the Damascene Sword monument at Umayyad Square.
 const origin={lat:33.51380,lon:36.27658};const bounds={south:33.5078,west:36.2700,north:33.5185,east:36.2850};
 const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
@@ -145,7 +163,22 @@ const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16
 const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,40000);
 const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,40000);
 windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);
-const landMaterials={park:new THREE.MeshStandardMaterial({color:0x657d55,roughness:1}),garden:new THREE.MeshStandardMaterial({color:0x71845b,roughness:1}),grass:new THREE.MeshStandardMaterial({color:0x71845a,roughness:1}),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x6f9296,roughness:.3,metalness:.08})};
+// Mown grass: tonal patches plus short blade strokes. UVs follow world metres (4 m per tile).
+function makeGrassMaterial(base,seed){
+  const S=256,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+  let n=seed;const r=()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296;};
+  g.fillStyle=base;g.fillRect(0,0,S,S);
+  for(let i=0;i<16;i++){const x=r()*S,y=r()*S,rad=30+r()*60,grd=g.createRadialGradient(x,y,0,x,y,rad);const dark=r()<.5;grd.addColorStop(0,dark?'rgba(30,55,20,.18)':'rgba(190,200,110,.14)');grd.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=grd;g.fillRect(0,0,S,S);}
+  for(let i=0;i<4200;i++){
+    const x=r()*S,y=r()*S,l=3+r()*6,a=-Math.PI/2+(r()-.5)*1.2;
+    g.strokeStyle=r()<.5?`rgba(40,70,25,${.25+r()*.3})`:`rgba(170,195,90,${.2+r()*.3})`;g.lineWidth=1;
+    g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();
+  }
+  const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(.25,.25);
+  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  return new THREE.MeshStandardMaterial({map:tex,roughness:1});
+}
+const landMaterials={park:makeGrassMaterial('#5f8340',11),garden:makeGrassMaterial('#6a8c47',23),grass:makeGrassMaterial('#6f8e4a',37),residential:new THREE.MeshStandardMaterial({color:0x9a927b,roughness:1}),water:new THREE.MeshStandardMaterial({color:0x6f9296,roughness:.3,metalness:.08})};
 const squarePavingMat=new THREE.MeshStandardMaterial({color:0xb7aa92,roughness:.96});
 
 // Parterre beds: dense flower carpets in the three colour schemes seen around the fountain
@@ -818,7 +851,7 @@ function addSquareIsland(feature){
     const pts=ring.map(([lon,lat])=>toLocal(lat,lon));
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
     const shape=new THREE.Shape();pts.forEach((p,i)=>i?shape.lineTo(p.x,-p.z):shape.moveTo(p.x,-p.z));shape.closePath();
-    const lawnMat=new THREE.MeshStandardMaterial({color:0x5b9143,roughness:1});
+    const lawnMat=makeGrassMaterial('#5f9044',51);
     const lawn=new THREE.Mesh(new THREE.ShapeGeometry(shape),lawnMat);lawn.rotation.x=-Math.PI/2;lawn.position.y=-.038;lawn.receiveShadow=true;scene.add(lawn);
 
     // Keep the mapped circular walkways and island edge; the garden plots themselves
