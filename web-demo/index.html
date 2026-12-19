@@ -222,7 +222,15 @@ async function loadPBRTextures(){
   ]);
   const fallbackTexture=(kind)=>{
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;const ctx=canvas.getContext('2d');
-    if(kind==='asphalt'){ctx.fillStyle='#414447';ctx.fillRect(0,0,512,512);let seed=918273;for(let i=0;i<36000;i++){seed=(seed*1664525+1013904223)>>>0;const x=seed&511;seed=(seed*1664525+1013904223)>>>0;const y=seed&511;ctx.fillStyle=(seed&1)?'rgba(210,210,205,.13)':'rgba(8,9,10,.22)';ctx.fillRect(x,y,1+(seed&2),1+(seed&2));}}
+    if(kind==='asphalt'){
+      let seed=918273;const r=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+      ctx.fillStyle='#3f4245';ctx.fillRect(0,0,512,512);
+      // Repair patches in slightly different greys, then aggregate speckle, cracks and oil stains.
+      for(let i=0;i<9;i++){const v=48+Math.floor(r()*14);ctx.fillStyle=`rgba(${v},${v+2},${v+4},.55)`;ctx.fillRect(r()*480,r()*480,40+r()*120,20+r()*90);}
+      for(let i=0;i<42000;i++){const light=r()<.45,a=.05+r()*.16,s=r()<.1?2:1;ctx.fillStyle=light?`rgba(205,205,200,${a})`:`rgba(15,15,15,${a+.06})`;ctx.fillRect(r()*512,r()*512,s,s);}
+      for(let i=0;i<7;i++){ctx.strokeStyle=`rgba(18,18,18,${.35+r()*.3})`;ctx.lineWidth=1+r();ctx.beginPath();let x=r()*512,y=r()*512;ctx.moveTo(x,y);for(let k=0;k<9;k++){x+=(r()-.5)*46;y+=(r()-.3)*38;ctx.lineTo(x,y);}ctx.stroke();}
+      for(let i=0;i<6;i++){const x=r()*512,y=r()*512,grd=ctx.createRadialGradient(x,y,0,x,y,18+r()*30);grd.addColorStop(0,'rgba(10,10,12,.35)');grd.addColorStop(1,'rgba(10,10,12,0)');ctx.fillStyle=grd;ctx.fillRect(0,0,512,512);}
+    }
     else{ctx.fillStyle='#b8ad99';ctx.fillRect(0,0,512,512);for(let y=0;y<512;y+=64)for(let x=0;x<512;x+=96){const ox=(Math.floor(y/64)%2)*48;ctx.fillStyle='#c9beaa';ctx.fillRect(x+ox+2,y+2,91,59);ctx.strokeStyle='#827967';ctx.lineWidth=3;ctx.strokeRect(x+ox+2,y+2,91,59);}}
     const t=new THREE.CanvasTexture(canvas);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
   };
