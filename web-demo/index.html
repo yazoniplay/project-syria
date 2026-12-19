@@ -223,13 +223,14 @@ async function loadPBRTextures(){
   const fallbackTexture=(kind)=>{
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;const ctx=canvas.getContext('2d');
     if(kind==='asphalt'){
+      // Fine, low-contrast surface: mid-frequency blotches and 1 px grain only. Larger or brighter
+      // specks show up as white dots when the camera is close to the road.
       let seed=918273;const r=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
-      ctx.fillStyle='#3f4245';ctx.fillRect(0,0,512,512);
-      // Repair patches in slightly different greys, then aggregate speckle, cracks and oil stains.
-      for(let i=0;i<9;i++){const v=48+Math.floor(r()*14);ctx.fillStyle=`rgba(${v},${v+2},${v+4},.55)`;ctx.fillRect(r()*480,r()*480,40+r()*120,20+r()*90);}
-      for(let i=0;i<42000;i++){const light=r()<.45,a=.05+r()*.16,s=r()<.1?2:1;ctx.fillStyle=light?`rgba(205,205,200,${a})`:`rgba(15,15,15,${a+.06})`;ctx.fillRect(r()*512,r()*512,s,s);}
-      for(let i=0;i<7;i++){ctx.strokeStyle=`rgba(18,18,18,${.35+r()*.3})`;ctx.lineWidth=1+r();ctx.beginPath();let x=r()*512,y=r()*512;ctx.moveTo(x,y);for(let k=0;k<9;k++){x+=(r()-.5)*46;y+=(r()-.3)*38;ctx.lineTo(x,y);}ctx.stroke();}
-      for(let i=0;i<6;i++){const x=r()*512,y=r()*512,grd=ctx.createRadialGradient(x,y,0,x,y,18+r()*30);grd.addColorStop(0,'rgba(10,10,12,.35)');grd.addColorStop(1,'rgba(10,10,12,0)');ctx.fillStyle=grd;ctx.fillRect(0,0,512,512);}
+      ctx.fillStyle='#43464a';ctx.fillRect(0,0,512,512);
+      for(let i=0;i<70;i++){const x=r()*512,y=r()*512,rad=20+r()*70,grd=ctx.createRadialGradient(x,y,0,x,y,rad),dk=r()<.5;grd.addColorStop(0,dk?'rgba(20,22,24,.16)':'rgba(120,122,125,.10)');grd.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=grd;ctx.fillRect(0,0,512,512);}
+      for(let i=0;i<9;i++){const v=58+Math.floor(r()*10);ctx.fillStyle=`rgba(${v},${v+1},${v+3},.28)`;ctx.fillRect(r()*440,r()*440,60+r()*140,30+r()*100);}
+      for(let i=0;i<60000;i++){const light=r()<.5,a=.03+r()*.08;ctx.fillStyle=light?`rgba(170,172,174,${a})`:`rgba(12,12,14,${a+.05})`;ctx.fillRect(r()*512,r()*512,1,1);}
+      for(let i=0;i<5;i++){ctx.strokeStyle=`rgba(20,20,22,${.22+r()*.2})`;ctx.lineWidth=1;ctx.beginPath();let x=r()*512,y=r()*512;ctx.moveTo(x,y);for(let k=0;k<10;k++){x+=(r()-.5)*40;y+=(r()-.3)*34;ctx.lineTo(x,y);}ctx.stroke();}
     }
     else{ctx.fillStyle='#b8ad99';ctx.fillRect(0,0,512,512);for(let y=0;y<512;y+=64)for(let x=0;x<512;x+=96){const ox=(Math.floor(y/64)%2)*48;ctx.fillStyle='#c9beaa';ctx.fillRect(x+ox+2,y+2,91,59);ctx.strokeStyle='#827967';ctx.lineWidth=3;ctx.strokeRect(x+ox+2,y+2,91,59);}}
     const t=new THREE.CanvasTexture(canvas);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
@@ -592,23 +593,26 @@ function addLandmarkBuildings(data){
       box(root,.12,height+.25,.24,metal,x+width/2+.08,y,z);
     }
   };
+  // Pointed arch: a recessed glass field inside a stone frame, both built from one pointed-arch
+  // outline so the frame hugs the opening (no floating arcs or flat-topped glass).
+  const archOutline=(w,h,inset=0)=>{
+    const hw=w/2-inset,spring=h*.62,top=h-inset;
+    const sh=new THREE.Shape();
+    sh.moveTo(-hw,inset);sh.lineTo(hw,inset);sh.lineTo(hw,spring);
+    sh.quadraticCurveTo(hw*.92,spring+(top-spring)*.72,0,top);
+    sh.quadraticCurveTo(-hw*.92,spring+(top-spring)*.72,-hw,spring);
+    sh.closePath();return sh;
+  };
+  const archGlass=new THREE.MeshStandardMaterial({color:0x5a7480,roughness:.18,metalness:.25,emissive:0x0c1a20,emissiveIntensity:.4});
   const addPointedArch=(root,x,bottomY,z,width,height,depth=.22)=>{
-    box(root,width*.76,height*.72,depth,glass,x,bottomY+height*.36,z+.035);
-    box(root,.24,height*.61,depth*1.35,paleStone,x-width*.43,bottomY+height*.305,z);
-    box(root,.24,height*.61,depth*1.35,paleStone,x+width*.43,bottomY+height*.305,z);
-    box(root,width,.22,depth*1.35,paleStone,x,bottomY+.11,z);
-    const points=[
-      new THREE.Vector3(x-width*.43,bottomY+height*.59,z),
-      new THREE.Vector3(x-width*.43,bottomY+height*.79,z),
-      new THREE.Vector3(x-width*.29,bottomY+height*.98,z),
-      new THREE.Vector3(x,bottomY+height*1.10,z),
-      new THREE.Vector3(x+width*.29,bottomY+height*.98,z),
-      new THREE.Vector3(x+width*.43,bottomY+height*.79,z),
-      new THREE.Vector3(x+width*.43,bottomY+height*.59,z)
-    ];
-    const curve=new THREE.CatmullRomCurve3(points);
-    const arch=new THREE.Mesh(new THREE.TubeGeometry(curve,28,.16,7,false),paleStone);
-    arch.castShadow=true;root.add(arch);
+    const frameT=Math.min(.55,width*.1);
+    const frame=archOutline(width,height);frame.holes.push(new THREE.Path(archOutline(width,height,frameT).getPoints(24)));
+    const fg=new THREE.ExtrudeGeometry(frame,{depth:depth,bevelEnabled:false,curveSegments:14});
+    const fm=new THREE.Mesh(fg,paleStone);fm.position.set(x,bottomY,z-depth*.2);fm.castShadow=true;fm.receiveShadow=true;root.add(fm);
+    const gg=new THREE.ExtrudeGeometry(archOutline(width,height,frameT*.9),{depth:.06,bevelEnabled:false,curveSegments:14});
+    const gm=new THREE.Mesh(gg,archGlass);gm.position.set(x,bottomY,z-depth*.2-.02);root.add(gm);
+    // A pale mullion splits wide openings into two lights.
+    if(width>3.6)box(root,.12,height*.55,depth*.7,paleStone,x,bottomY+height*.3,z+depth*.1);
   };
   const addDiamondLattice=(root,centerX,y,z,count,spacing)=>{
     for(let i=0;i<count;i++){
@@ -629,8 +633,8 @@ function addLandmarkBuildings(data){
       addFootprintBase(g,fp,2.4,concrete);
 
       // Long lower cultural centre follows the full mapped complex footprint.
-      box(g,w*.92,7.8,d*.82,stone,0,6.2,-d*.015);
-      box(g,w*.86,.62,d*.78,paleStone,0,10.15,-d*.015);
+      box(g,w*.92,11.6,d*.82,stone,0,8.2,-d*.015);
+      box(g,w*.86,.62,d*.78,paleStone,0,14.2,-d*.015);
       box(g,w*.9,.42,d*.82,concrete,0,2.85,-d*.015);
 
       // The distinctive tall, unadorned auditorium block rises behind the lower wings.
@@ -640,8 +644,9 @@ function addLandmarkBuildings(data){
       // Narrow vertical service windows keep the tower mostly solid, as in the photos.
       for(let i=0;i<5;i++){
         const x=-w*.29+i*w*.08;
-        box(g,1.05,9,.22,glass,x,22.5,d*.147);
-        box(g,1.05,9,.22,glass,x,22.5,-d*.293);
+        addPointedArch(g,x,17.5,d*.147+.05,2.4,10,.3);
+        const rear=new THREE.Group();rear.position.set(x,0,-d*.293-.05);rear.rotation.y=Math.PI;g.add(rear);
+        addPointedArch(rear,0,17.5,0,2.4,10,.3);
       }
 
       // Lower front auditorium foyer: repeated pointed-arch openings, stone piers and
@@ -701,10 +706,10 @@ function addLandmarkBuildings(data){
       }
       // Low parapet around the flat podium roof.
       const rz=d*.82,rx=w*.9;
-      box(g,rx,.9,.4,paleStone,0,10.9,-d*.015+rz/2);
-      box(g,rx,.9,.4,paleStone,0,10.9,-d*.015-rz/2);
-      box(g,.4,.9,rz,paleStone,rx/2,10.9,-d*.015);
-      box(g,.4,.9,rz,paleStone,-rx/2,10.9,-d*.015);
+      box(g,rx,.9,.4,paleStone,0,14.5,-d*.015+rz/2);
+      box(g,rx,.9,.4,paleStone,0,14.5,-d*.015-rz/2);
+      box(g,.4,.9,rz,paleStone,rx/2,14.5,-d*.015);
+      box(g,.4,.9,rz,paleStone,-rx/2,14.5,-d*.015);
     }
   }
   // National Library: stacked, cantilevered stone masses and a recessed dark band.
