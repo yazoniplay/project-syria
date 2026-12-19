@@ -33,6 +33,7 @@ import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/exam
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 import { createHorizon, HAZE, FOG_NEAR, FOG_FAR } from './js/horizon.js';
 import { createTreeModels, createShrubModels } from './js/trees.js';
+import { createChunker, mergeStaticGroup } from './js/chunking.js';
 import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();
@@ -151,6 +152,8 @@ const sillMat=new THREE.MeshStandardMaterial({color:0xc9bca6,roughness:.92});
 const acMat=new THREE.MeshStandardMaterial({color:0xd5d2c8,roughness:.72,metalness:.08});
 const acGrilleMat=new THREE.MeshStandardMaterial({color:0x596064,roughness:.8,metalness:.12});
 const corniceMat=new THREE.MeshStandardMaterial({color:0xb9a88f,roughness:.95});
+const landmarkRoots=[];
+const buildingChunker=createChunker(THREE,{cell:100});
 const doorInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,2.2,.16),doorMat,5000);
 const parapetInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.48,.25),parapetMat,12000);
 const sillInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.3,.12,.24),sillMat,110000);
@@ -600,7 +603,7 @@ function addLandmarkBuildings(data){
   };
   const place=(fp)=>{
     const root=new THREE.Group();
-    root.position.set(fp.center.x,0,fp.center.z);root.rotation.y=fp.angle;scene.add(root);
+    root.position.set(fp.center.x,0,fp.center.z);root.rotation.y=fp.angle;scene.add(root);landmarkRoots.push(root);
     reserve(fp);
     return {root,w:fp.bounds.maxX-fp.bounds.minX,d:fp.bounds.maxZ-fp.bounds.minZ};
   };
@@ -1586,7 +1589,28 @@ async function load(){
     }
     tankBody.instanceMatrix.needsUpdate=true;tankTop.instanceMatrix.needsUpdate=true;
     windowInstances.instanceMatrix.needsUpdate=true;frameInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;railInstances.instanceMatrix.needsUpdate=true;
-    for(const inst of [doorInstances,parapetInstances,sillInstances,acInstances,acGrilleInstances,corniceInstances]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
+    {
+      // Per-cell frustum culling + distance LOD for the building detail batches.
+      // Far variants are flat quads on the same instances (the box's visible face),
+      // used only once a detail is well under a pixel deep.
+      const quad=(w,h,z)=>{const g=new THREE.PlaneGeometry(w,h);g.translate(0,0,z);return g;};
+      const farMat=m=>{const c=m.clone();c.side=THREE.DoubleSide;return c;};
+      const specs=[
+        {mesh:windowInstances,farGeometry:quad(1.05,1.15,.061),farMaterial:farMat(windowMat),switchAt:170},
+        {mesh:frameInstances,farGeometry:quad(1.28,1.42,.081),farMaterial:farMat(frameMat),switchAt:170},
+        {mesh:railInstances,farGeometry:quad(1.8,.72,.036),farMaterial:farMat(balconyMat),switchAt:170},
+        {mesh:balconyInstances,hideAt:420},
+        {mesh:sillInstances,hideAt:170},{mesh:corniceInstances,hideAt:170},
+        {mesh:acInstances,hideAt:280},{mesh:acGrilleInstances,hideAt:280},
+        {mesh:doorInstances,hideAt:320},{mesh:parapetInstances}
+      ];
+      // Collect the remaining instanced batches first so the chunks made below are not split again.
+      const handled=new Set(specs.map(sp=>sp.mesh)),rest=[];scene.traverse(o=>{if(o.isInstancedMesh&&o.count>=150&&o.parent&&!handled.has(o))rest.push(o);});
+      for(const spec of specs)buildingChunker.split(scene,spec);
+      for(const root of landmarkRoots)mergeStaticGroup(THREE,mergeGeometries,root);
+      // Everything else instanced (trees, shrubs, flowers) only needs per-cell frustum culling.
+      for(const mesh of rest)buildingChunker.split(mesh.parent,{mesh,cell:400});
+    }
     trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
     for(const inst of [lampPoleInstances,lampArmInstances,lampHeadInstances,lampGlowInstances]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
     if(!buildingCount&&!roadCount)throw Error('The packaged tile contains no supported roads or buildings');
@@ -1718,6 +1742,6 @@ function updatePlayer(dt){
   camera.lookAt(target);
  }
 }
-const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);buildingChunker.update(camera);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
 </script></body></html>
