@@ -1132,148 +1132,168 @@ function addRoundaboutRoad(){
   for(const offset of [-4.725,-1.575,1.575,4.725]){const lane=offsetPath(path,offset);for(let d=2;d<total;d+=7.6){const a=pointAlong(lane,d),b=pointAlong(lane,Math.min(d+2.6,total));const g=ribbonGeometry([a,b],.13,.082);if(g)markingBatches.push(g);}}
   for(const offset of [-7.82,7.82]){const edge=ribbonGeometry(offsetPath(path,offset),.28,.105);if(edge)curbBatches.push(edge);}
 }
+// Sword of Damascus (Saif al-Dimashqi), Umayyad Square.
+// A four-pointed star with concave sides: a long blade above, two wing points and a short
+// lower point. A thick concrete rib follows each of the four edges and one backlit
+// stained-glass field fills the space between them. Dimensions follow the real monument
+// (about 41 m tall, 17 m across); the glass pattern is an interpretation of the photographs.
+const monumentGlass={mat:null,glow:[]};
 function buildDamasceneMonument(){
   const monument=new THREE.Group();
   monument.rotation.y=-1.16;
 
-  // The real monument is approximately 40 m tall and 17 m across.
-  // Build its two continuous curved concrete ribs around one full-height glass field.
-  const concreteMat=new THREE.MeshStandardMaterial({
-    color:0xc9c1b2,roughness:.88,metalness:0,side:THREE.DoubleSide
-  });
-  const edgeMat=new THREE.MeshStandardMaterial({
-    color:0x938b7e,roughness:.92,side:THREE.DoubleSide
-  });
+  const H=41,HALF_W=8.5,BASE=.75;
+  const TOP=[0,H],RIGHT=[8.3,11.2],BOTTOM=[0,BASE],LEFT=[-8.3,11.2];
+  // Quadratic control points pull each edge toward the axis, which makes the sides concave.
+  const edges=[
+    {a:TOP,c:[.55,13.5],b:RIGHT},
+    {a:RIGHT,c:[1.7,5.6],b:BOTTOM},
+    {a:BOTTOM,c:[-1.7,5.6],b:LEFT},
+    {a:LEFT,c:[-.55,13.5],b:TOP}
+  ];
+  const quad=(e,t)=>{
+    const u=1-t;
+    return [u*u*e.a[0]+2*u*t*e.c[0]+t*t*e.b[0],u*u*e.a[1]+2*u*t*e.c[1]+t*t*e.b[1]];
+  };
+  const quadTangent=(e,t)=>{
+    const u=1-t;
+    const x=2*u*(e.c[0]-e.a[0])+2*t*(e.b[0]-e.c[0]);
+    const y=2*u*(e.c[1]-e.a[1])+2*t*(e.b[1]-e.c[1]);
+    const l=Math.hypot(x,y)||1;
+    return [x/l,y/l];
+  };
 
-  function makeRail(side){
-    const p=new THREE.Shape();
-    const x=v=>v*side;
-    p.moveTo(x(.92),.15);
-    p.bezierCurveTo(x(2.0),3.7,x(5.0),7.2,x(8.15),9.35);
-    p.bezierCurveTo(x(9.55),10.25,x(9.8),11.0,x(8.75),11.2);
-    p.bezierCurveTo(x(7.7),11.4,x(5.6),10.25,x(3.75),10.65);
-    p.bezierCurveTo(x(2.2),11.0,x(1.25),12.4,x(.95),14.7);
-    p.bezierCurveTo(x(.65),19.0,x(.62),31.0,x(.39),40.2);
-    p.lineTo(x(.08),40.2);
-    p.bezierCurveTo(x(.29),30.7,x(.34),19.1,x(.57),14.8);
-    p.bezierCurveTo(x(.84),11.65,x(2.05),10.0,x(3.65),9.95);
-    p.bezierCurveTo(x(5.55),9.85,x(7.55),10.75,x(8.35),10.55);
-    p.bezierCurveTo(x(8.85),10.42,x(8.48),10.05,x(7.75),9.55);
-    p.bezierCurveTo(x(4.65),7.35,x(1.8),4.0,x(.78),.15);
-    p.closePath();
-    const g=new THREE.ExtrudeGeometry(p,{
-      depth:1.55,bevelEnabled:true,bevelSegments:3,
-      steps:1,bevelSize:.12,bevelThickness:.12,curveSegments:28
-    });
-    g.translate(0,0,-.775);
+  // Glass field: the full silhouette, sampled from the same four curves as the ribs.
+  const outline=[];
+  for(const e of edges)for(let i=0;i<48;i++)outline.push(quad(e,i/48));
+  const panel=new THREE.Shape(outline.map(p=>new THREE.Vector2(p[0],p[1])));
+
+  // Concrete ribs: one band per edge, thicker at the shoulders and slimmer toward the blade tip.
+  const concreteMat=new THREE.MeshStandardMaterial({color:0xbdb7aa,roughness:.9,metalness:0});
+  const ribDepth=1.7;
+  edges.forEach((e,idx)=>{
+    const left=[],right=[],n=56;
+    for(let i=0;i<=n;i++){
+      const t=i/n,p=quad(e,t),tg=quadTangent(e,t);
+      const nx=-tg[1],ny=tg[0];
+      const nearBlade=(idx===0&&1-t)||(idx===3&&t)||0;
+      const w=(.72-.28*nearBlade)*.5;
+      left.push(new THREE.Vector2(p[0]+nx*w,p[1]+ny*w));
+      right.push(new THREE.Vector2(p[0]-nx*w,p[1]-ny*w));
+    }
+    const rib=new THREE.Shape([...left,...right.reverse()]);
+    const g=new THREE.ExtrudeGeometry(rib,{depth:ribDepth,bevelEnabled:true,bevelSize:.06,bevelThickness:.06,bevelSegments:2,steps:1,curveSegments:4});
+    g.translate(0,0,-ribDepth/2);
     const m=new THREE.Mesh(g,concreteMat);
-    m.castShadow=true;m.receiveShadow=true;
-    monument.add(m);
-
-    // Fine inset edge line catches daylight and makes the concrete thickness legible.
-    const edge=new THREE.Mesh(
-      new THREE.BoxGeometry(.10,39.6,.035),edgeMat
-    );
-    edge.position.set(x(.32),20.0,.80);
-    monument.add(edge);
+    m.castShadow=true;m.receiveShadow=true;monument.add(m);
+  });
+  // Rounded caps hide the point where four bands meet at each tip.
+  for(const [p,r] of [[TOP,.3],[RIGHT,.5],[LEFT,.5],[BOTTOM,.5]]){
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(r,r,ribDepth,14),concreteMat);
+    cap.rotation.x=Math.PI/2;cap.position.set(p[0],p[1],0);cap.castShadow=true;monument.add(cap);
   }
-  makeRail(-1);makeRail(1);
 
-  // Full-height glass panel: narrow blade, flared shoulders, and a pointed lower end.
-  const panel=new THREE.Shape();
-  panel.moveTo(-.10,39.85);
-  panel.bezierCurveTo(-.22,30.5,-.30,19.1,-.53,14.9);
-  panel.bezierCurveTo(-.80,11.9,-2.0,10.55,-3.75,10.85);
-  panel.bezierCurveTo(-5.65,11.15,-7.55,11.05,-8.20,10.65);
-  panel.bezierCurveTo(-8.65,10.35,-8.05,9.95,-7.35,9.45);
-  panel.bezierCurveTo(-4.35,7.25,-1.65,4.0,0,.42);
-  panel.bezierCurveTo(1.65,4.0,4.35,7.25,7.35,9.45);
-  panel.bezierCurveTo(8.05,9.95,8.65,10.35,8.20,10.65);
-  panel.bezierCurveTo(7.55,11.05,5.65,11.15,3.75,10.85);
-  panel.bezierCurveTo(2.0,10.55,.80,11.9,.53,14.9);
-  panel.bezierCurveTo(.30,19.1,.22,30.5,.10,39.85);
-  panel.closePath();
-
-  // Leaded-glass mosaic, using irregular triangular facets rather than a tiled badge.
-  const cv=document.createElement('canvas');
-  cv.width=768;cv.height=1536;
-  const c=cv.getContext('2d');
-  const palette=['#173b62','#1e6792','#258b9a','#17756e','#d7a93e',
-    '#e7c96a','#b72d35','#d34b35','#8f2638','#e5dfc9','#273b52'];
-  let seed=812731;
-  const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
-  const cols=17,rows=32,pts=[];
-  for(let y=0;y<=rows;y++){
-    pts[y]=[];
-    for(let x=0;x<=cols;x++){
-      pts[y][x]=[
-        x*cv.width/cols+(x===0||x===cols?0:(rand()-.5)*23),
-        y*cv.height/rows+(y===0||y===rows?0:(rand()-.5)*23)
-      ];
+  // Stained glass, drawn in world metres and shaded as irregular leaded pieces.
+  const CW=1024,CH=2048;
+  const cv=document.createElement('canvas');cv.width=CW;cv.height=CH;
+  const ctx=cv.getContext('2d');
+  const img=ctx.createImageData(CW,CH);
+  let seed=20931;
+  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+  const CELL=.62,GX=Math.ceil(2*HALF_W/CELL)+2,GY=Math.ceil(H/CELL)+2;
+  const seeds=new Array(GX*GY);
+  for(let j=0;j<GY;j++)for(let i=0;i<GX;i++){
+    seeds[j*GX+i]=[(-HALF_W+(i-.5+.15+rnd()*.7)*CELL),(j-.5+.15+rnd()*.7)*CELL];
+  }
+  const ROSE_Y=12.6;
+  const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  const blues=['#1d3fa0','#2b63c9','#4b2a9a','#7a3fb4','#2554b8','#5c33a8'].map(hex);
+  const warm=['#f2c431','#f59a1e','#ffd45a','#f0731c','#e8452a','#ffb02e'].map(hex);
+  const reds=['#a80f2a','#d12a2d','#e8412c','#8e0c26','#c41e2f'].map(hex);
+  const pick=(list,v)=>list[Math.floor(v*list.length)%list.length];
+  function glassColor(sx,sy,v){
+    const dx=sx,dy=sy-ROSE_Y,r=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+    if(r<4.1){
+      // Red spiral rose: arms wind outward with radius.
+      const phase=Math.sin(a*3+r*1.9);
+      if(r<.9)return hex('#ffcf3c');
+      return phase>.15?pick(reds,v):(phase>-.5?pick(reds,1-v):hex('#f0731c'));
+    }
+    if(r<5.9)return pick(warm,v);                      // orange/yellow halo around the rose
+    if(sy>20.5){
+      // Blade: yellow low, orange in the middle, red toward the tip.
+      const k=(sy-20.5)/(H-20.5)+(v-.5)*.28;
+      return k<.3?pick(warm.slice(0,3),v):(k<.62?pick(warm.slice(1),v):pick(reds,v));
+    }
+    // Wings and lower point: diagonal blue and violet bands with a little warm accent.
+    const band=Math.floor((sx*.75+sy*.55)/1.35);
+    if(v>.93)return pick(warm,v*7%1);
+    return blues[((band%blues.length)+blues.length+(v>.55?1:0))%blues.length];
+  }
+  const LEAD=[26,22,28],LEAD_W=.085;
+  for(let py=0;py<CH;py++){
+    const wy=H*(1-py/CH);
+    const cj=Math.floor(wy/CELL+.5);
+    for(let px=0;px<CW;px++){
+      const wx=(px/CW-.5)*2*HALF_W;
+      const ci=Math.floor((wx+HALF_W)/CELL+.5);
+      let d1=1e9,d2=1e9,best=null;
+      for(let j=cj-1;j<=cj+1;j++){
+        if(j<0||j>=GY)continue;
+        for(let i=ci-1;i<=ci+1;i++){
+          if(i<0||i>=GX)continue;
+          const s=seeds[j*GX+i];
+          const d=Math.hypot(s[0]-wx,s[1]-wy);
+          if(d<d1){d2=d1;d1=d;best=s}else if(d<d2)d2=d;
+        }
+      }
+      const o=(py*CW+px)*4;
+      let c;
+      if(!best||d2-d1<LEAD_W)c=LEAD;
+      else{
+        // Per-cell constant variation derived from the seed position.
+        const v=Math.abs(Math.sin(best[0]*127.1+best[1]*311.7)*43758.5453)%1;
+        c=glassColor(best[0],best[1],v);
+        // Light passes unevenly through hand-made glass.
+        const shade=.9+.2*((Math.abs(Math.sin(wx*3.1+wy*1.7))*13.7)%1);
+        c=[Math.min(255,c[0]*shade),Math.min(255,c[1]*shade),Math.min(255,c[2]*shade)];
+      }
+      img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=255;
     }
   }
-  c.fillStyle='#182a39';c.fillRect(0,0,cv.width,cv.height);
-  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
-    const a=pts[y][x],b=pts[y][x+1],d=pts[y+1][x],e=pts[y+1][x+1];
-    const tris=[[a,b,d],[b,e,d]];
-    for(const tri of tris){
-      c.beginPath();c.moveTo(...tri[0]);c.lineTo(...tri[1]);c.lineTo(...tri[2]);c.closePath();
-      c.fillStyle=palette[Math.floor(rand()*palette.length)];c.fill();
-      c.strokeStyle='#18232b';c.lineWidth=5;c.stroke();
-    }
-  }
-
-  // Abstract Damascus rose: a broad red swirling centre integrated into the glasswork.
-  c.save();c.translate(384,790);
-  const rosePetals=['#a92231','#c33432','#e15a36','#e6a943','#9d2638'];
-  for(let layer=0;layer<5;layer++){
-    const count=9+layer*2, radius=65+layer*42;
-    for(let i=0;i<count;i++){
-      const angle=i*Math.PI*2/count+layer*.19;
-      c.save();c.rotate(angle);
-      c.beginPath();c.moveTo(0,10);
-      c.bezierCurveTo(-38,-radius*.35,-radius*.65,-radius*.85,0,-radius);
-      c.bezierCurveTo(radius*.65,-radius*.85,38,-radius*.35,0,10);
-      c.closePath();c.fillStyle=rosePetals[(i+layer)%rosePetals.length];c.fill();
-      c.strokeStyle='#172632';c.lineWidth=7;c.stroke();c.restore();
-    }
-  }
-  c.beginPath();c.arc(0,0,43,0,Math.PI*2);
-  c.fillStyle='#e7c66d';c.fill();c.strokeStyle='#172632';c.lineWidth=8;c.stroke();
-  c.restore();
-
+  ctx.putImageData(img,0,0);
   const tex=new THREE.CanvasTexture(cv);
   tex.colorSpace=THREE.SRGBColorSpace;
   tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+
   const glassMat=new THREE.MeshStandardMaterial({
-    map:tex,roughness:.42,metalness:.04,side:THREE.DoubleSide
+    map:tex,emissiveMap:tex,emissive:0xffffff,emissiveIntensity:.35,
+    roughness:.35,metalness:0,side:THREE.DoubleSide
   });
-  const glass=new THREE.Mesh(new THREE.ShapeGeometry(panel,48),glassMat);
-  glass.position.z=.80;
-  glass.castShadow=true;monument.add(glass);
+  const glassGeo=new THREE.ShapeGeometry(panel,1);
+  // Texture coordinates follow the world-metre drawing above.
+  const pos=glassGeo.attributes.position,uv=glassGeo.attributes.uv;
+  for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/(2*HALF_W)+.5,pos.getY(i)/H);
+  const glass=new THREE.Mesh(glassGeo,glassMat);
+  monument.add(glass);
+  monumentGlass.mat=glassMat;
 
-  // The reverse face carries the same glass composition, as the real monument does.
-  const reverse=new THREE.Mesh(new THREE.ShapeGeometry(panel,48),glassMat);
-  reverse.position.z=-.80;reverse.rotation.y=Math.PI;
-  monument.add(reverse);
+  // Low stone plinth under the lower point.
+  const plinthMat=new THREE.MeshStandardMaterial({color:0x6d6a64,roughness:.85});
+  const plinth=new THREE.Mesh(new THREE.BoxGeometry(5.4,BASE,3.0),plinthMat);
+  plinth.position.set(0,BASE/2-.02,0);plinth.castShadow=true;plinth.receiveShadow=true;monument.add(plinth);
 
-  // Slim dark steel perimeter and horizontal joints around the glazing.
-  const seamMat=new THREE.MeshStandardMaterial({color:0x202c32,roughness:.8});
-  for(let y=4;y<39;y+=2.7){
-    const width=.22+Math.max(0,Math.sin(y*.19))*.12;
-    const seam=new THREE.Mesh(new THREE.BoxGeometry(width,.045,.045),seamMat);
-    seam.position.set(0,y,.84);monument.add(seam);
-  }
-
-  // Place the landmark at its mapped real-world footprint, not at the scene origin.
-  // OSM artwork point: 36.2774382 E, 33.5131962 N (Umayyad Square).
+  // Real-world position: OSM artwork point in Umayyad Square.
   const landmark=toLocal(33.5131962,36.2774382);
   monument.position.set(landmark.x,0,landmark.z);
-  // Low-profile architectural uplights illuminate the existing public landmark at night.
-  for(const [x,z,color] of [[-2.2,-1.7,0xffd6a0],[2.2,-1.7,0xffd6a0],[-2.2,1.7,0x9bdcff],[2.2,1.7,0x9bdcff]]){
+
+  // Uplights at the base, plus two lights behind the glass that tint the ribs at night.
+  for(const [x,z,color] of [[-2.4,-2.2,0xffd6a0],[2.4,-2.2,0xffd6a0],[-2.4,2.2,0xffd6a0],[2.4,2.2,0xffd6a0]]){
     const accent=new THREE.PointLight(color,0,58,1.8);accent.position.set(x,3.2,z);monument.add(accent);nightLights.push(accent);
   }
-  // No oversized circular podium: the two concrete feet meet the square paving directly.
+  for(const y of [12.6,26]){
+    const glow=new THREE.PointLight(0xffb060,0,30,1.6);glow.position.set(0,y,3.4);glow.userData.nightIntensity=6;monument.add(glow);nightLights.push(glow);
+  }
   scene.add(monument);
 }
 buildDamasceneMonument();
@@ -1369,7 +1389,7 @@ for(const building of buildingColliders){
     collisionGrid.get(key).push(building);
   }
 }
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='KeyF'&&!e.repeat)setFlying(!flying)});addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0},firstPerson=false;camera.rotation.set(pitch,yaw,0,'YXZ');
