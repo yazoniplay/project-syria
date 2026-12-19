@@ -21,7 +21,9 @@ function leafAtlas(THREE,kind,seed){
   const palettes={
     plane:['#4f7a2e','#5d8a34','#6c9a3c','#3f6a27','#799f45'],
     olive:['#7c8f62','#8ea06f','#6f8458','#9aab7c','#677b50'],
-    cypress:['#233f26','#2c4b2b','#1f3722','#35572f','#2a4528']
+    cypress:['#233f26','#2c4b2b','#1f3722','#35572f','#2a4528'],
+    shrub:['#2d5a2b','#3a6b30','#244b25','#46783a','#335f2e'],
+    shrubRed:['#5a1f2e','#6e2638','#4a1a2a','#7c2f3f','#3d1d2c']
   }[kind];
   for(let cell=0;cell<4;cell++){
     g.save();g.translate((cell%2)*CELL,Math.floor(cell/2)*CELL);
@@ -59,6 +61,20 @@ function leafAtlas(THREE,kind,seed){
             g.strokeStyle='rgba(210,220,190,.55)';g.lineWidth=1;g.beginPath();g.moveTo(0,0);g.lineTo(l,0);g.stroke();
             g.restore();
           }
+        }
+      }
+    }else if(kind==='shrub'||kind==='shrubRed'){
+      // Small round leaves packed into an irregular disc; the red form carries a few blossoms.
+      for(let i=0;i<190;i++){
+        const a=r()*Math.PI*2,rad=Math.sqrt(r())*(CELL*.42),x=CELL/2+Math.cos(a)*rad,y=CELL/2+Math.sin(a)*rad;
+        const l=15+r()*13;g.save();g.translate(x,y);g.rotate(r()*Math.PI*2);
+        g.fillStyle=palettes[Math.floor(r()*palettes.length)];g.strokeStyle='rgba(10,25,10,.45)';g.lineWidth=1;
+        g.beginPath();g.ellipse(0,0,l,l*.62,0,0,Math.PI*2);g.fill();g.stroke();g.restore();
+      }
+      if(kind==='shrubRed'){
+        for(let i=0;i<26;i++){
+          const a=r()*Math.PI*2,rad=Math.sqrt(r())*(CELL*.38),x=CELL/2+Math.cos(a)*rad,y=CELL/2+Math.sin(a)*rad;
+          g.fillStyle=['#e8588a','#f2a0bc','#f7e4ea'][i%3];g.beginPath();g.arc(x,y,4+r()*4,0,Math.PI*2);g.fill();
         }
       }
     }else{
@@ -230,6 +246,13 @@ function cypressTree(THREE,seed){
   return {trunk:trunk.build(),leaves:leaves.build()};
 }
 
+function shrubModel(THREE,seed){
+  const T=THREE,r=rng(seed),leaves=new Builder(T),crown=new T.Vector3(0,-.2,0);
+  scatterCards(T,leaves,r,{at:new T.Vector3(0,.36,0),count:64,radius:.5,size:.36,crown,squash:.5,sizeVar:.5,upBias:.55});
+  scatterCards(T,leaves,r,{at:new T.Vector3(0,.25,0),count:18,radius:.3,size:.32,crown,squash:.5,sizeVar:.4,upBias:.5});
+  return leaves.build();
+}
+
 // ---------------------------------------------------------------- public API
 
 export function createTreeModels(THREE){
@@ -255,4 +278,15 @@ export function createTreeModels(THREE){
     olive:mk('olive',2,77),
     cypress:mk('cypress',2,113)
   };
+}
+
+// Low clipped shrubs for the garden rings: createShrubModels(THREE) -> { green, plum }, each an
+// array of variants; a variant is [{ geometry, material, foliage:true }].
+export function createShrubModels(THREE){
+  const mk=(kind,seed)=>{
+    const atlas=leafAtlas(THREE,kind,seed*7+3);
+    const material=new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,alphaTest:.45,side:THREE.DoubleSide,roughness:.9});
+    return [0,1,2].map(v=>[{geometry:shrubModel(THREE,seed+v*57),material,foliage:true}]);
+  };
+  return {green:mk('shrub',211),plum:mk('shrubRed',307)};
 }

@@ -32,7 +32,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 import { createHorizon, HAZE, FOG_NEAR, FOG_FAR } from './js/horizon.js';
-import { createTreeModels } from './js/trees.js';
+import { createTreeModels, createShrubModels } from './js/trees.js';
 import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();
@@ -187,8 +187,8 @@ const bedMaterials=[['#2f5f2b',['#d9283f','#f06a8f','#b81d4a']],['#2f5f2b',['#f6
   const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
   g.fillStyle=base;g.fillRect(0,0,256,256);
   let s=9100+k*77;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
-  for(let i=0;i<1400;i++){g.fillStyle=dots[Math.floor(r()*dots.length)];g.beginPath();g.arc(r()*256,r()*256,2+r()*3.4,0,Math.PI*2);g.fill();}
-  const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(.25,.25);tex.colorSpace=THREE.SRGBColorSpace;
+  for(let i=0;i<2600;i++){g.fillStyle=dots[Math.floor(r()*dots.length)];g.beginPath();g.arc(r()*256,r()*256,1.4+r()*2.2,0,Math.PI*2);g.fill();}
+  const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(.5,.5);tex.colorSpace=THREE.SRGBColorSpace;
   return new THREE.MeshStandardMaterial({map:tex,roughness:1});
 });
 // Fountain basin floor: pale stone with concentric bands, radial joints and a rose at the centre.
@@ -1306,28 +1306,42 @@ function addRoundaboutDetails(){
   const rand=(()=>{let s=31337;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};})();
   const nearPath=(ang,rr,half)=>{for(let k=0;k<8;k++){let d=Math.atan2(Math.sin(ang-k*Math.PI/4),Math.cos(ang-k*Math.PI/4));if(Math.abs(d)<Math.PI/2&&Math.abs(Math.sin(d))*rr<half)return true;}return false;};
   // Terraced planting: dense low shrubs in dark green and plum, leaving the paths clear.
-  const shrubGeo=new THREE.IcosahedronGeometry(.62,1);
-  const shrubMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});
+  const shrubModels=createShrubModels(THREE);
   const shrubSpots=[];
-  for(const [rr,gap] of [[33.9,1.05],[35.9,1.05],[37.9,1.05],[39.9,1.05]]){
+  for(const [rr,gap] of [[33.9,.85],[35.9,.85],[37.9,.85],[39.9,.85]]){
     const count=Math.floor(Math.PI*2*rr/gap);
     for(let i=0;i<count;i++){const a=i/count*Math.PI*2+(rr%3)*.2;if(nearPath(a,rr,2.1))continue;shrubSpots.push([a,rr]);}
   }
-  const shrubs=new THREE.InstancedMesh(shrubGeo,shrubMat,shrubSpots.length);
-  const palette=[0x1f3d1d,0x28502a,0x1b331a,0x3a2342,0x4a2a50,0x2d5a2c].map(c=>new THREE.Color(c));
+  const shrubGroups=new Map();
   shrubSpots.forEach(([a,rr],i)=>{
-    const s=.85+rand()*.4;
-    _dummy.position.set(x+Math.cos(a)*rr,.3+rand()*.05,z+Math.sin(a)*rr);_dummy.rotation.set(0,rand()*6,0);_dummy.scale.set(s*1.15,s*.78,s*1.15);_dummy.updateMatrix();
-    shrubs.setMatrixAt(i,_dummy.matrix);shrubs.setColorAt(i,palette[Math.floor(rand()*palette.length)]);
+    const kind=(Math.floor((rr-33.9)/2)%2===1&&rand()<.55)||rand()<.12?'plum':'green';
+    const variant=Math.floor(rand()*3),key=kind+variant;
+    if(!shrubGroups.has(key))shrubGroups.set(key,{part:shrubModels[kind][variant][0],list:[]});
+    shrubGroups.get(key).list.push([a,rr]);
   });
-  shrubs.instanceMatrix.needsUpdate=true;shrubs.instanceColor.needsUpdate=true;shrubs.castShadow=true;shrubs.receiveShadow=true;shrubs.frustumCulled=false;group.add(shrubs);
+  const _c=new THREE.Color();
+  for(const {part,list} of shrubGroups.values()){
+    const inst=new THREE.InstancedMesh(part.geometry,part.material,list.length);
+    list.forEach(([a,rr],i)=>{
+      const s=.9+rand()*.3;
+      _dummy.position.set(x+Math.cos(a)*rr,.03,z+Math.sin(a)*rr);_dummy.rotation.set(0,rand()*6.28,0);_dummy.scale.set(s,s*(.85+rand()*.25),s);_dummy.updateMatrix();
+      inst.setMatrixAt(i,_dummy.matrix);const tone=.85+rand()*.3;_c.setRGB(tone,tone,tone*.96);inst.setColorAt(i,_c);
+    });
+    inst.instanceMatrix.needsUpdate=true;inst.instanceColor.needsUpdate=true;inst.castShadow=true;inst.receiveShadow=true;inst.frustumCulled=false;group.add(inst);
+  }
   // Amber lamps: two full rings plus a double row along each path.
   const lampSpots=[];
   for(const [rr,gap] of [[PLAT+.9,1.9],[42.2,1.9]]){const count=Math.floor(Math.PI*2*rr/gap);for(let i=0;i<count;i++){const a=i/count*Math.PI*2;lampSpots.push([x+Math.cos(a)*rr,z+Math.sin(a)*rr]);}}
   for(let k=0;k<8;k++){const a=k*Math.PI/4,c=Math.cos(a),s=Math.sin(a);for(const side of [-1,1])for(let d=PATH_IN+1;d<PATH_OUT-.5;d+=2.4)lampSpots.push([x+c*d-s*side*(PATH_W/2+.1),z+s*d+c*side*(PATH_W/2+.1)]);}
-  const lamps=new THREE.InstancedMesh(new THREE.SphereGeometry(.2,8,6),circleLampMat,lampSpots.length);
-  lampSpots.forEach(([lx,lz],i)=>{_dummy.position.set(lx,.5,lz);_dummy.rotation.set(0,0,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lamps.setMatrixAt(i,_dummy.matrix);});
-  lamps.instanceMatrix.needsUpdate=true;lamps.frustumCulled=false;group.add(lamps);
+  // Low bollards: a dark post with a small warm lens on top.
+  const bollards=new THREE.InstancedMesh(new THREE.CylinderGeometry(.05,.06,.34,8),graniteMat,lampSpots.length);
+  const lamps=new THREE.InstancedMesh(new THREE.SphereGeometry(.085,10,8),circleLampMat,lampSpots.length);
+  lampSpots.forEach(([lx,lz],i)=>{
+    _dummy.rotation.set(0,0,0);_dummy.scale.set(1,1,1);
+    _dummy.position.set(lx,.31,lz);_dummy.updateMatrix();bollards.setMatrixAt(i,_dummy.matrix);
+    _dummy.position.set(lx,.5,lz);_dummy.updateMatrix();lamps.setMatrixAt(i,_dummy.matrix);
+  });
+  for(const m of [bollards,lamps]){m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;group.add(m);}
   const jets=[],droplets=[];
   scene.add(group);animatedFountains.push({water,jets,droplets,phase:1.7});
   const glow=new THREE.PointLight(0x82dce9,0,46,1.8);glow.position.set(x,5,z);scene.add(glow);fountainNightLights.push(glow);
