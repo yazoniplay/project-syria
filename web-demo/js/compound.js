@@ -3,10 +3,14 @@
 //  - the half-disc park with its two lawns, and the promenade behind it
 //  - the concrete water channel that wraps the park and the compound
 //  - the large curved building north-east of the park
-// Placement is estimated from the photos and the circle's position, so it is approximate.
 //
-// Local frame inside each group: x = east, z = south (so "north" in the photos is -z).
+// Placement is registered, not guessed: the satellite photos were overlaid on the OSM roads and
+// the roundabout (similarity transform, rotation -15 deg), then outlines were traced and converted
+// to metres. Everything lives in one "photo frame" group: origin = roundabout centre, x = photo
+// right, z = photo down, rotated into the world by FRAME_ROT. Accuracy is a few metres; the
+// buildings' interiors, heights and facades are still procedural.
 
+const FRAME_ROT = -15 * Math.PI / 180;   // photo frame -> world, from the OSM road overlay
 const rr = (a, b, r) => a + (b - a) * r;
 
 function canvasTex(THREE, w, h, draw, { repeat, srgb = true, aniso = 4 } = {}) {
@@ -44,6 +48,7 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   }, { repeat: [10, 10] });
 
   const all = [];
+  const frame = new THREE.Group(); frame.rotation.y = FRAME_ROT; scene.add(frame);
   const add = (parent, mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
   const box = (parent, w, h, d, x, y, z, mat, ry = 0) => {
     const m = add(parent, new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat));
@@ -135,81 +140,85 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
     for (const [x, z, w, h, d, ry] of pav) building(g, w, h, d, x, z, facade(Math.round(w / 4), 1, { wall: '#e9e4d8' }), wr, ry);
     // car park north with parked cars (static boxes) is left to the traffic system
   }
-  compound.position.set(-54, groundY, -256);
-  compound.rotation.y = .16;
-  scene.add(compound); all.push(compound);
+  compound.position.set(-8.3, groundY, -213.3);   // cross-pool centre, from the overview registration
+  frame.add(compound); all.push(compound);
 
-  // =========================================================== park + channel
-  const park = new THREE.Group();
+  // =========================================================== park, promenade, channel (polar about the circle centre)
+  // phi is measured clockwise from photo-up, r in metres from the circle centre.
+  const pol = (r, phi) => [r * Math.sin(phi), -r * Math.cos(phi)];
+  const sectorShape = (rIn, rOut, p0, p1) => {
+    const s = new THREE.Shape(), a0 = Math.PI / 2 - p1, a1 = Math.PI / 2 - p0;
+    s.absarc(0, 0, rOut, a0, a1, false); s.absarc(0, 0, rIn, a1, a0, true); s.closePath(); return s;
+  };
+  const D = Math.PI / 180;
+  const park = new THREE.Group(); park.position.y = groundY; frame.add(park); all.push(park);
   {
     const g = park;
-    const R = 43;
-    const lawnA = lawn('#8b8a4c', 1), lawnB = lawn('#7e8744', 2);
-    // lawns: south-facing half disc split by a central path
-    const lawnMatA = M(0xffffff, 1, { map: lawnA, side: THREE.DoubleSide }), lawnMatB = M(0xffffff, 1, { map: lawnB, side: THREE.DoubleSide });
-    const mk = (x0, x1, mat) => {
-      const s = new THREE.Shape(); const n = 40; s.moveTo(x0, 0);
-      for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = -Math.sqrt(Math.max(0, R * R - x * x)); s.lineTo(x, z); }
-      s.lineTo(x1, 0); s.closePath();
-      const geo = new THREE.ShapeGeometry(s, 4); geo.rotateX(-Math.PI / 2); const m = new THREE.Mesh(geo, mat); m.position.y = .04; m.receiveShadow = true; g.add(m);
-    };
-    mk(-R, -1.2, lawnMatA); mk(1.2, R, lawnMatB);
-    // central path, kerb ring and the paved promenade on the north side
-    const path = flat(g, new THREE.PlaneGeometry(2.4, R), M(0xbdb8ad, .9), .07); path.position.z = R / 2;
-    const kerb = new THREE.Mesh(new THREE.TorusGeometry(R + .3, .22, 5, 64, Math.PI), M(0xcfc9bc, .9)); kerb.rotation.set(Math.PI / 2, 0, 0); kerb.position.y = .2; g.add(kerb);
-    // promenade
-    const prom = flat(g, new THREE.PlaneGeometry(R * 2 + 14, 15), M(0xffffff, .95, { map: paving }), .05); prom.position.set(0, .05, -8);
-    // railings along the arc
-    const post = new THREE.CylinderGeometry(.04, .04, 1, 5);
-    const posts = new THREE.InstancedMesh(post, dark, 90);
-    const m4 = new THREE.Matrix4();
-    for (let i = 0; i < 90; i++) { const a = i / 89 * Math.PI; m4.makeTranslation(Math.cos(a) * (R + .6), .5, Math.sin(a) * (R + .6)); posts.setMatrixAt(i, m4); }
-    g.add(posts);
-    // channel: concrete-walled strip along the north of the promenade (arc about the park centre)
-    const chanR = R + 13, steps = 36, wall = M(0xb8b3a7, .9);
-    for (let i = 0; i < steps; i++) {
-      const a0 = Math.PI * (.08 + .84 * i / steps), a1 = Math.PI * (.08 + .84 * (i + 1) / steps), am = (a0 + a1) / 2;
-      const len = chanR * (a1 - a0) + .3;
-      const seg = new THREE.Group(); seg.position.set(-Math.cos(am) * chanR, 0, -Math.sin(am) * chanR); seg.rotation.y = Math.PI / 2 - am; g.add(seg);
-      // lengthwise = local x; width = local z
-      const water = new THREE.Mesh(new THREE.PlaneGeometry(len, 8.5), waterMat); water.rotation.x = -Math.PI / 2; water.position.y = .06; seg.add(water);
-      for (const s of [-1, 1]) { const w = add(seg, new THREE.Mesh(new THREE.BoxGeometry(len, 1.1, .6), wall)); w.position.set(0, .55, s * 4.6); }
+    // promenade between the lawn and the channel
+    flat(g, new THREE.ShapeGeometry(sectorShape(96, 121, -24 * D, 34 * D), 48), M(0xffffff, .95, { map: paving }), .04);
+    paving.repeat.set(30, 30);
+    // lawn: traced outline (photo metres), split by the central path
+    const outline = [[-33.0, -82.9], [-27.2, -90.7], [-17.9, -96.1], [-5.2, -99.5], [6.4, -101.2], [20.3, -101.2], [34.2, -100.0], [45.7, -96.1], [53.1, -90.3], [56.9, -85.2], [50.4, -76.4], [41.1, -69.4], [29.5, -64.8], [18.0, -63.4], [1.8, -64.1], [-9.8, -66.0], [-21.4, -69.4]];
+    const lawnMat = M(0xffffff, 1, { map: lawn('#8b8a4c', 1), side: THREE.DoubleSide });
+    const sh = new THREE.Shape(); outline.forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z)); sh.closePath();
+    flat(g, new THREE.ShapeGeometry(sh), lawnMat, .06);
+    flat(g, new THREE.PlaneGeometry(2.4, 38), M(0xbdb8ad, .9), .07).position.set(7.6, .07, -82);
+    // railing along the south-east edge of the lawn
+    const post = new THREE.CylinderGeometry(.04, .04, 1, 5), posts = [];
+    for (let i = 8; i < outline.length - 1; i++) {
+      const [ax, az] = outline[i], [bx, bz] = outline[i + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2.2));
+      for (let k = 0; k < n; k++) posts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
     }
-    // park trees are added by the main tree scatter
+    const im = new THREE.InstancedMesh(post, dark, posts.length), m4 = new THREE.Matrix4();
+    posts.forEach(([x, z], i) => { m4.makeTranslation(x, .5, z); im.setMatrixAt(i, m4); }); g.add(im);
+    // Barada channel: ring r 121..134 about the circle centre
+    const water = flat(g, new THREE.ShapeGeometry(sectorShape(122.2, 132.8, -26 * D, 38 * D), 64), waterMat, .06);
+    const wall = M(0xb8b3a7, .9);
+    for (const [r0, r1] of [[121, 122.2], [132.8, 134]]) {
+      const geo = new THREE.ExtrudeGeometry(sectorShape(r0, r1, -26 * D, 38 * D), { depth: 1.1, bevelEnabled: false, curveSegments: 64 });
+      geo.rotateX(-Math.PI / 2); add(g, new THREE.Mesh(geo, wall));
+    }
   }
-  park.position.set(11, groundY, -83);
-  park.rotation.y = 0;
-  scene.add(park); all.push(park);
 
-  // =========================================================== curved building (north-east of the park)
-  const curved = new THREE.Group();
+  // =========================================================== large curved building north-east of the park
+  const curved = new THREE.Group(); curved.position.y = groundY; frame.add(curved); all.push(curved);
   {
-    const g = curved, side = facade(8, 5, { band: true, wall: '#dcd8cf', glass: '#2c4350' });
-    const n = 8, R = 88, a0 = .17 * Math.PI, a1 = .43 * Math.PI;
-    const len = 2 * R * Math.sin((a1 - a0) / (n - 1) / 2) + .8;
+    const g = curved, side = facade(10, 5, { band: true, wall: '#dcd8cf', glass: '#2c4350' });
+    const n = 10, rMid = 164, depth = 36, p0 = 2 * D, p1 = 36 * D, height = 22;
+    const chord = 2 * rMid * Math.sin((p1 - p0) / n / 2) + .6;
     for (let i = 0; i < n; i++) {
-      const a = a0 + (a1 - a0) * i / (n - 1);
-      const x = Math.cos(a) * R, z = -Math.sin(a) * R;
-      const b = add(g, new THREE.Mesh(new THREE.BoxGeometry(len, 17, 17), [side, side, roofWhite, roofWhite, side, side]));
-      b.position.set(x, 8.5, z); b.rotation.y = Math.PI / 2 + a;
-      for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.BoxGeometry(2 + lcg() * 3, 1.2 + lcg() * 1.4, 2 + lcg() * 2), M(0xcfcac0, .9)); c.position.set(x + (lcg() - .5) * 8, 17.8, z + (lcg() - .5) * 6); g.add(c); }
+      const p = p0 + (p1 - p0) * (i + .5) / n, [x, z] = pol(rMid, p);
+      const b = add(g, new THREE.Mesh(new THREE.BoxGeometry(chord, height, depth), [side, side, roofWhite, roofWhite, side, side]));
+      b.position.set(x, height / 2, z); b.rotation.y = -p;
+      for (let k = 0; k < 6; k++) {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(1.5 + lcg() * 3, 1 + lcg() * 1.4, 1.5 + lcg() * 2), M(0xcfcac0, .9));
+        const [cx2, cz2] = pol(rMid + (lcg() - .5) * (depth - 6), p + (lcg() - .5) * (p1 - p0) / n);
+        c.position.set(cx2, height + .9, cz2); g.add(c);
+      }
     }
-    // long low building behind it
-    const al = .62 * Math.PI;
-    const low = building(g, 48, 8, 12, Math.cos(al) * 92, -Math.sin(al) * 92, facade(12, 2, { wall: '#e4dfd3' }), roofWhite, Math.PI / 2 + al);
+    // long low white-roofed building north-west of it
+    const [lx, lz] = pol(175, -8 * D);
+    building(g, 30, 7, 11, lx, lz, facade(8, 2, { wall: '#e4dfd3' }), roofWhite, 8 * D);
   }
-  curved.position.set(11, groundY, -83);
-  scene.add(curved); all.push(curved);
 
-  // =========================================================== footprint replacement zones (world coordinates)
-  const zones = [
-    { x: -50, z: -256, rot: .16, hw: 100, hd: 125 },
-    { x: 11, z: -83, rot: 0, hw: 52, hd: 52 },
-    { x: 40, z: -150, rot: 0, hw: 75, hd: 60 }
-  ];
-  const replaces = (px, pz) => zones.some(z => {
-    const dx = px - z.x, dz = pz - z.z, c = Math.cos(z.rot), s = Math.sin(z.rot);
-    return Math.abs(dx * c - dz * s) < z.hw && Math.abs(dx * s + dz * c) < z.hd;
-  });
-  return { groups: all, replaces };
+  // =========================================================== footprint replacement zones
+  const cs = Math.cos(FRAME_ROT), sn = Math.sin(FRAME_ROT);
+  const replaces = (px, pz) => {
+    const u = px * cs - pz * sn, v = px * sn + pz * cs;            // world -> photo frame
+    if (u > -68 && u < 97 && v > -313 && v < -147) return true;    // compound
+    const r = Math.hypot(u, v), phi = Math.atan2(u, -v);
+    return v < 0 && r > 62 && r < 196 && phi > -28 * D && phi < 40 * D;   // park, channel, curved building
+  };
+  // OSM draws Adnan al-Maliki through the middle of the park; on the ground it is lawn, promenade and channel.
+  const inParkCore = (px, pz) => {
+    const u = px * cs - pz * sn, v = px * sn + pz * cs, r = Math.hypot(u, v), phi = Math.atan2(u, -v);
+    return v < 0 && r > 66 && r < 136 && Math.abs(phi) < 22 * D;
+  };
+  const clipRoad = pts => {
+    const out = []; let cur = [];
+    for (const p of pts) { if (inParkCore(p.x, p.z)) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p); }
+    if (cur.length > 1) out.push(cur);
+    return out;
+  };
+  return { groups: all, replaces, clipRoad };
 }

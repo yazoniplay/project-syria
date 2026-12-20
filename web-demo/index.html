@@ -340,7 +340,7 @@ function ribbonGeometry(points,width,y){
 const markingMat=new THREE.MeshStandardMaterial({color:0xf1e8cf,roughness:.9});
 const curbMat=new THREE.MeshStandardMaterial({color:0x8c877d,roughness:1});
 const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[],tunnelRoadFeatures=[];
-let siteReplaces=()=>false;
+let siteReplaces=()=>false,siteClipRoad=pts=>[pts];
 let roundaboutRing=null,traffic=null,people=null,billboard=null;const flagProps=[];
 let roundaboutFountainCenter=null,roundaboutFountainRadius=19.35;
 function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
@@ -1129,7 +1129,7 @@ function addRoadFeature(feature){
   else if(Number.isFinite(lanes)&&lanes>=1&&lanes<=6&&!['footway','path','pedestrian','steps'].includes(tag))width=Math.max(width,lanes*3.15);
   for(const line of lines){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));
-    addRoad(pts,width,tag,tags.oneway);
+    for(const part of siteClipRoad(pts))addRoad(part,width,tag,tags.oneway);
   }
 }
 function smooth01(value){const t=THREE.MathUtils.clamp(value,0,1);return t*t*(3-2*t);}
@@ -1637,7 +1637,7 @@ async function load(){
     console.error('Project Syria map load failed:',e);
   }
 }
-{const sites=createSites(THREE,scene,{groundY:0});siteReplaces=sites.replaces;}
+{const sites=createSites(THREE,scene,{groundY:0});siteReplaces=sites.replaces;siteClipRoad=sites.clipRoad;}
 await load();
 // Spatially index building footprints so player collision checks only inspect nearby buildings.
 // The previous implementation scanned every footprint on every movement frame.
