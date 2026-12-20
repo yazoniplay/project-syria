@@ -314,7 +314,7 @@ tankBody.count=0;tankTop.count=0;scene.add(tankBody,tankTop);tankBody.castShadow
 const _dummy=new THREE.Object3D();let treeCount=0,greenCount=0,tankCount=0;const treePlacements=[],shrubPlacements=[],gardenFlowerPlacements=[];
 const widthByType={motorway:17,motorway_link:12,trunk:14,trunk_link:10,primary:11,primary_link:8,secondary:9,secondary_link:7,tertiary:7,tertiary_link:6,residential:5.4,living_street:4.6,unclassified:4.6,service:3.5,footway:2.1,pedestrian:3.0,steps:1.8,cycleway:2.3,path:1.6};
 let roadCount=0,buildingCount=0;
-const seenBuildingFootprints=new Set(),landmarkBuildingFootprintKeys=new Set();
+const seenBuildingFootprints=new Set(),landmarkBuildingFootprintKeys=new Set(),landmarkZones=[];
 function buildingFootprintKey(pts){
   const open=pts.length>1&&Math.hypot(pts[0].x-pts.at(-1).x,pts[0].z-pts.at(-1).z)<.05?pts.slice(0,-1):pts;
   return open.length+':'+open.map(p=>Math.round(p.x*4)+','+Math.round(p.z*4)).sort().join(';');
@@ -595,7 +595,7 @@ function addLandmarkBuildings(data){
   };
   const reserve=(fp)=>{
     if(!fp)return;landmarkBuildingFootprintKeys.add(buildingFootprintKey(fp.pts));
-    const xs=fp.pts.map(p=>p.x),zs=fp.pts.map(p=>p.z);buildingColliders.push({pts:fp.pts,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)});
+    const xs=fp.pts.map(p=>p.x),zs=fp.pts.map(p=>p.z);landmarkZones.push({x:(Math.min(...xs)+Math.max(...xs))/2,z:(Math.min(...zs)+Math.max(...zs))/2,r:Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))/2});buildingColliders.push({pts:fp.pts,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)});
   };
   const addFootprintBase=(root,fp,height,material)=>{
     const shape=new THREE.Shape();
@@ -1556,7 +1556,13 @@ async function load(){
       else if(p.natural==='scrub'||p.natural==='wood'||p.natural==='heath')addLandPolygon(f,'grass');
       else if(p.natural==='water'&&p.water!=='river')addLandPolygon(f,'water');
     }
-    const buildingFeatures=data.features.filter(f=>f.properties?.building);
+    // Overture footprints (satellite-derived, far denser and better registered than the sparse OSM ones) replace the
+    // generic OSM boxes; named / tagged OSM buildings are kept, and anything on a hand-built landmark is skipped.
+    let overture=[];
+    try{const r=await fetch('./data/overture-buildings.geojson',{cache:'force-cache'});if(r.ok)overture=(await r.json()).features||[];}catch(e){console.warn('Overture footprints unavailable',e);}
+    const nearLandmark=f=>{const ring=buildingRings(f.geometry)[0];if(!ring)return false;let x=0,z=0;for(const [lon,lat] of ring){const q=toLocal(lat,lon);x+=q.x;z+=q.z;}x/=ring.length;z/=ring.length;return landmarkZones.some(l=>Math.hypot(l.x-x,l.z-z)<l.r*1.05);};
+    const osmKeep=f=>{const p=f.properties||{};return !overture.length||p.name||p.height||p['building:levels']||(p.building&&p.building!=='yes');};
+    const buildingFeatures=[...data.features.filter(f=>f.properties?.building&&osmKeep(f)),...overture.filter(f=>!nearLandmark(f))];
     const rankBuildingGeometry=f=>f.geometry?.type==='MultiPolygon'?0:f.geometry?.type==='Polygon'?1:f.geometry?.type==='LineString'?2:f.geometry?.type==='MultiLineString'?3:4;
     buildingFeatures.sort((a,b)=>rankBuildingGeometry(a)-rankBuildingGeometry(b));
     for(const feature of buildingFeatures)addBuildingFeature(feature);

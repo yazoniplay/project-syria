@@ -155,11 +155,12 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   {
     const g = park;
     // promenade between the lawn and the channel
-    flat(g, new THREE.ShapeGeometry(sectorShape(96, 121, -24 * D, 34 * D), 48), M(0xffffff, .95, { map: paving }), .04);
-    paving.repeat.set(30, 30);
+    const pavingM = paving.clone(); pavingM.needsUpdate = true; pavingM.repeat.set(.12, .12);   // UVs of shape geometry are in metres
+    flat(g, new THREE.ShapeGeometry(sectorShape(96, 121, -24 * D, 34 * D), 48), M(0xffffff, .95, { map: pavingM }), .04);
     // lawn: traced outline (photo metres), split by the central path
     const outline = [[-33.0, -82.9], [-27.2, -90.7], [-17.9, -96.1], [-5.2, -99.5], [6.4, -101.2], [20.3, -101.2], [34.2, -100.0], [45.7, -96.1], [53.1, -90.3], [56.9, -85.2], [50.4, -76.4], [41.1, -69.4], [29.5, -64.8], [18.0, -63.4], [1.8, -64.1], [-9.8, -66.0], [-21.4, -69.4]];
-    const lawnMat = M(0xffffff, 1, { map: lawn('#8b8a4c', 1), side: THREE.DoubleSide });
+    const lawnTex = lawn('#8b8a4c', 1); lawnTex.repeat.set(.1, .1);
+    const lawnMat = M(0xffffff, 1, { map: lawnTex, side: THREE.DoubleSide });
     const sh = new THREE.Shape(); outline.forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z)); sh.closePath();
     flat(g, new THREE.ShapeGeometry(sh), lawnMat, .06);
     flat(g, new THREE.PlaneGeometry(2.4, 38), M(0xbdb8ad, .9), .07).position.set(7.6, .07, -82);
@@ -216,7 +217,15 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   };
   const clipRoad = pts => {
     const out = []; let cur = [];
-    for (const p of pts) { if (inParkCore(p.x, p.z)) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p); }
+    const dense = [];
+    for (let i = 0; i < pts.length; i++) {          // densify so long segments that cross the park are caught
+      dense.push(pts[i]);
+      if (i + 1 < pts.length) {
+        const a = pts[i], b = pts[i + 1], n = Math.floor(Math.hypot(b.x - a.x, b.z - a.z) / 4);
+        for (let k = 1; k <= n; k++) dense.push({ x: a.x + (b.x - a.x) * k / (n + 1), z: a.z + (b.z - a.z) * k / (n + 1) });
+      }
+    }
+    for (const p of dense) { if (inParkCore(p.x, p.z)) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p); }
     if (cur.length > 1) out.push(cur);
     return out;
   };
