@@ -55,8 +55,8 @@ function sedan(THREE, mergeGeometries, mats) {
   }, 1.6, .02);
   const roof = box(THREE, 1.4, .07, 1.62, -.35, 1.425, 0);
   const pillarB = box(THREE, .1, .46, 1.64, -.3, 1.19, 0);
-  const pillarA = box(THREE, .08, .62, 1.62, .66, 1.18, 0, 0, 0, -.74);
-  const pillarC = box(THREE, .08, .62, 1.62, -1.28, 1.17, 0, 0, 0, .72);
+  const pillarA = box(THREE, .07, .8, 1.62, .64, 1.19, 0, 0, 0, 1.02);
+  const pillarC = box(THREE, .07, .7, 1.62, -1.275, 1.19, 0, 0, 0, -.92);
   const wheels = [[1.35, .83], [1.35, -.83], [-1.3, .83], [-1.3, -.83]].map(([x, z]) => wheel(THREE, x, .33, z));
   const parts = {
     paint: [body, roof, pillarA, pillarB, pillarC],
@@ -106,9 +106,9 @@ const PAINT = [
 const TAXI = 0xf3b50f;
 
 const SPEED = { motorway: 17, motorway_link: 11, trunk: 14, trunk_link: 10, primary: 12, primary_link: 9, secondary: 10, secondary_link: 8, tertiary: 8.5, tertiary_link: 7, residential: 6.5, unclassified: 6.5 };
-const SPACING = { motorway: 24, trunk: 22, primary: 22, secondary: 28, tertiary: 34, residential: 62, unclassified: 62 };
+const SPACING = { motorway: 15, trunk: 14, primary: 14, secondary: 18, tertiary: 22, residential: 38, unclassified: 38 };
 
-export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout, rand, groundY = .05, maxCars = 800, range = 420 }) {
+export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout, rand, groundY = .05, maxCars = 1500, range = 420 }) {
   const mats = {
     paint: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .36, metalness: .2 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x14191d, roughness: .08, metalness: .6 }),
@@ -160,12 +160,21 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       }
     }
   }
+  // Parked cars along the kerb of ordinary streets (stationary, facing the lane direction or against it).
+  const parkedLanes = [];
+  for (const road of roads) {
+    if (!['secondary', 'tertiary', 'residential', 'unclassified'].includes(road.kind) || road.width < 6.5) continue;
+    for (const side of [-1, 1]) {
+      const lane = buildLane(offsetPolyline(road.points, side * (road.width / 2 - 1.15)));
+      if (lane) { lane.speed = 0; lane.parked = true; lane.flip = side > 0; parkedLanes.push(lane); }
+    }
+  }
   if (roundabout) {
     // Right-hand traffic circulates counter-clockwise on the map.
     for (const off of roundabout.offsets) { addLane(offsetPolyline(roundabout.points, off), 'trunk', true); if (lanes.length) lanes[lanes.length - 1].keep = true; }
   }
 
-  const cars = [];
+  const cars = [], parkedCars = [];
   for (const lane of lanes) {
     const count = Math.max(1, Math.floor(lane.total / lane.spacing));
     const phase = rand() * lane.spacing;
@@ -185,15 +194,23 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       });
     }
   }
+  for (const lane of parkedLanes) {
+    for (let d = 5 + rand() * 6; d < lane.total - 5; d += 6.2 + rand() * 7) {
+      if (rand() > .42) continue;
+      const van = rand() < .08;
+      parkedCars.push({ lane, s: d, type: van ? 1 : 0, color: new THREE.Color(van ? 0xf0f0ec : (rand() < .12 ? TAXI : PAINT[Math.floor(rand() * 7)][0])), len: van ? 1 : .94 + rand() * .14, wid: 1, hgt: van ? 1 : .96 + rand() * .1, flip: lane.flip !== (rand() < .1) });
+    }
+  }
   // The roundabout is the focal point, so its cars are always kept; the rest are a random sample.
   const pinned = cars.filter(c => c.lane.keep), rest = cars.filter(c => !c.lane.keep).sort(() => rand() - .5);
   const carsKept = pinned.concat(rest).slice(0, maxCars);
+  const allCars = carsKept.concat(parkedCars);
 
   const range2 = range * range;
   function update(dt, camera) {
     const cx = camera.position.x, cz = camera.position.z;
     for (const t of types) t.n = 0;
-    for (const car of carsKept) {
+    for (const car of allCars) {
       const lane = car.lane;
       car.s += lane.speed * dt;
       if (car.s >= lane.total) car.s -= lane.total;
@@ -201,12 +218,13 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       const dz0 = lane.xz[Math.min(lane.n - 1, Math.floor(car.s / lane.step)) * 2 + 1] - cz;
       if (dx0 * dx0 + dz0 * dz0 > range2) continue;
       const p = sampleLane(lane, car.s);
+      const fl = car.flip ? -1 : 1;
       const t = types[car.type], i = t.n++;
       const a = t.paint.instanceMatrix.array, o = i * 16;
       const sx = car.len, sy = car.hgt, sz = car.wid;
-      a[o] = p.dx * sx; a[o + 1] = 0; a[o + 2] = p.dz * sx; a[o + 3] = 0;
+      a[o] = p.dx * sx * fl; a[o + 1] = 0; a[o + 2] = p.dz * sx * fl; a[o + 3] = 0;
       a[o + 4] = 0; a[o + 5] = sy; a[o + 6] = 0; a[o + 7] = 0;
-      a[o + 8] = -p.dz * sz; a[o + 9] = 0; a[o + 10] = p.dx * sz; a[o + 11] = 0;
+      a[o + 8] = -p.dz * sz * fl; a[o + 9] = 0; a[o + 10] = p.dx * sz * fl; a[o + 11] = 0;
       a[o + 12] = p.x; a[o + 13] = groundY; a[o + 14] = p.z; a[o + 15] = 1;
       const c = t.paint.instanceColor.array;
       c[i * 3] = car.color.r; c[i * 3 + 1] = car.color.g; c[i * 3 + 2] = car.color.b;
@@ -223,5 +241,5 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     mats.tail.emissiveIntensity = on ? 1.6 : .55;
   }
 
-  return { update, setNight, carCount: carsKept.length, laneCount: lanes.length };
+  return { update, setNight, carCount: allCars.length, laneCount: lanes.length };
 }
