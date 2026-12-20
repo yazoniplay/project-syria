@@ -1,0 +1,56 @@
+name: Fetch Overture buildings for Umayyad Square
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/fetch-overture-buildings.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download building footprints (Overture Maps, latest release)
+        run: |
+          python -m pip install overturemaps
+          overturemaps download --bbox=36.266,33.504,36.289,33.522 -f geojson --type=building -o /tmp/buildings.geojson
+      - name: Slim down to what the web demo uses
+        run: |
+          python - <<'PY'
+          import json
+          src = json.load(open('/tmp/buildings.geojson'))
+          out = []
+          def rnd(c):
+              return [round(c[0], 7), round(c[1], 7)] if isinstance(c[0], (int, float)) else [rnd(x) for x in c]
+          for f in src['features']:
+              p = f.get('properties') or {}
+              g = f['geometry']
+              if g['type'] not in ('Polygon', 'MultiPolygon'):
+                  continue
+              props = {'building': p.get('class') or p.get('subtype') or 'yes', 'source': 'overture'}
+              if p.get('height') is not None: props['height'] = p['height']
+              if p.get('num_floors') is not None: props['building:levels'] = p['num_floors']
+              names = p.get('names')
+              if isinstance(names, str):
+                  try: names = json.loads(names)
+                  except Exception: names = None
+              if isinstance(names, dict) and names.get('primary'): props['name'] = names['primary']
+              out.append({'type': 'Feature', 'properties': props, 'geometry': {'type': g['type'], 'coordinates': rnd(g['coordinates'])}})
+          json.dump({'type': 'FeatureCollection', 'features': out}, open('web-demo/data/overture-buildings.geojson', 'w'), separators=(',', ':'))
+          print(len(out), 'buildings')
+          PY
+      - name: Commit data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web-demo/data/overture-buildings.geojson
+          git commit -m "Add Overture building footprints for Umayyad Square" || echo "no change"
+          git pull --rebase origin main
+          git push origin HEAD:main
