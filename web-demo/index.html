@@ -34,6 +34,9 @@ import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/
 import { createHorizon, HAZE, FOG_NEAR, FOG_FAR } from './js/horizon.js';
 import { createTreeModels, createShrubModels } from './js/trees.js';
 import { createChunker, mergeStaticGroup } from './js/chunking.js';
+import { createTraffic } from './js/vehicles.js';
+import { createPeople } from './js/people.js';
+import { createFlag, createBillboard } from './js/props.js';
 import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();
@@ -336,6 +339,7 @@ function ribbonGeometry(points,width,y){
 const markingMat=new THREE.MeshStandardMaterial({color:0xf1e8cf,roughness:.9});
 const curbMat=new THREE.MeshStandardMaterial({color:0x8c877d,roughness:1});
 const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[],tunnelRoadFeatures=[];
+let roundaboutRing=null,traffic=null,people=null,billboard=null;const flagProps=[];
 let roundaboutFountainCenter=null,roundaboutFountainRadius=19.35;
 function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
 function pointAlong(points,distance){
@@ -372,7 +376,7 @@ function addRoadMarkings(points,width,kind){
   }
 }
 const allRoadLines=[];
-function addRoad(points,width,kind){
+function addRoad(points,width,kind,oneway){
   if(points.length<2)return;
   const pedestrian=['footway','path','pedestrian','steps','cycleway'].includes(kind);
   const surface=ribbonGeometry(points,width,pedestrian ? .037 : .045);
@@ -384,7 +388,7 @@ function addRoad(points,width,kind){
     const cl=ribbonGeometry(offsetPath(points,width/2+.07),.16,.11),cr=ribbonGeometry(offsetPath(points,-(width/2+.07)),.16,.11);
     if(cl)curbBatches.push(cl);if(cr)curbBatches.push(cr);
   }
-  if(!pedestrian)allRoadLines.push({points,width,kind});
+  if(!pedestrian)allRoadLines.push({points,width,kind,oneway});
   if(!pedestrian){
     junctionEnds.push({point:points[0],radius:width/2});
     junctionEnds.push({point:points[points.length-1],radius:width/2});
@@ -1122,7 +1126,7 @@ function addRoadFeature(feature){
   else if(Number.isFinite(lanes)&&lanes>=1&&lanes<=6&&!['footway','path','pedestrian','steps'].includes(tag))width=Math.max(width,lanes*3.15);
   for(const line of lines){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));
-    addRoad(pts,width,tag);
+    addRoad(pts,width,tag,tags.oneway);
   }
 }
 function smooth01(value){const t=THREE.MathUtils.clamp(value,0,1);return t*t*(3-2*t);}
@@ -1355,7 +1359,11 @@ function addRoundaboutRoad(){
   while(unused.length){const end=path[path.length-1];let found=-1,reverse=false;for(let i=0;i<unused.length;i++){const line=unused[i];if(Math.hypot(end.x-line[0].x,end.z-line[0].z)<2){found=i;break;}if(Math.hypot(end.x-line[line.length-1].x,end.z-line[line.length-1].z)<2){found=i;reverse=true;break;}}if(found<0)break;let next=unused.splice(found,1)[0];if(reverse)next.reverse();path.push(...next.slice(1));}
   if(path.length<4)return;
   if(Math.hypot(path[0].x-path[path.length-1].x,path[0].z-path[path.length-1].z)<2)path[path.length-1]={...path[0]};
-  const width=15.75;addRoad(path,width,'trunk');
+  // Right-hand traffic circulates counter-clockwise on the map (north is -z here, so the signed area is negative).
+  let area=0;for(let i=0;i<path.length-1;i++)area+=path[i].x*path[i+1].z-path[i+1].x*path[i].z;
+  if(area>0)path.reverse();
+  roundaboutRing=path.slice();
+  const width=15.75;addRoad(path,width,'trunk','roundabout');
   const total=path.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-path[i].x,p.z-path[i].z),0);
   for(const offset of [-4.725,-1.575,1.575,4.725]){const lane=offsetPath(path,offset);for(let d=2;d<total;d+=7.6){const a=pointAlong(lane,d),b=pointAlong(lane,Math.min(d+2.6,total));const g=ribbonGeometry([a,b],.13,.082);if(g)markingBatches.push(g);}}
   for(const offset of [-7.82,7.82]){const edge=ribbonGeometry(offsetPath(path,offset),.28,.105);if(edge)curbBatches.push(edge);}
@@ -1611,6 +1619,7 @@ async function load(){
       // Everything else instanced (trees, shrubs, flowers) only needs per-cell frustum culling.
       for(const mesh of rest)buildingChunker.split(mesh.parent,{mesh,cell:400});
     }
+    buildLifeAndProps();
     trunkInstances.instanceMatrix.needsUpdate=true;crownInstances.instanceMatrix.needsUpdate=true;
     for(const inst of [lampPoleInstances,lampArmInstances,lampHeadInstances,lampGlowInstances]){inst.instanceMatrix.needsUpdate=true;inst.computeBoundingSphere();}
     if(!buildingCount&&!roadCount)throw Error('The packaged tile contains no supported roads or buildings');
@@ -1639,7 +1648,46 @@ for(const building of buildingColliders){
     collisionGrid.get(key).push(building);
   }
 }
-function setNightMode(enabled){nightMode=enabled;sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;circleLampMat.emissiveIntensity=enabled?4:.5;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;poolWaterMat.emissive.setHex(enabled?0x123c48:0x0b2a30);poolWaterMat.emissiveIntensity=enabled?.22:.05;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
+
+// Finds open ground (clear of roads and buildings) around a centre, preferring a direction.
+function findOpenSpot({cx,cz,minR,maxR,roadClear,bldClear,prefer=0,weight=0}){
+  let best=null,bestScore=Infinity;
+  for(let r=minR;r<=maxR;r+=6)for(let a=0;a<360;a+=6){
+    const ang=a*Math.PI/180,x=cx+Math.cos(ang)*r,z=cz+Math.sin(ang)*r;
+    let ok=true;
+    for(const line of allRoadLines){if(distToPolyline(x,z,line.points)-line.width/2<roadClear){ok=false;break;}}
+    if(!ok)continue;
+    for(const b of buildingColliders){
+      if(x<b.minX-bldClear||x>b.maxX+bldClear||z<b.minZ-bldClear||z>b.maxZ+bldClear)continue;
+      if(pointInPoly(x,z,b.pts)||distToPolyline(x,z,b.pts)<bldClear){ok=false;break;}
+    }
+    if(!ok)continue;
+    const d=Math.abs(Math.atan2(Math.sin(ang-prefer),Math.cos(ang-prefer)));
+    const score=r+weight*d;
+    if(score<bestScore){bestScore=score;best={x,z};}
+  }
+  return best;
+}
+function buildLifeAndProps(){
+  const rng=(()=>{let s=20241219;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};})();
+  const c=roundaboutFountainCenter||{x:0,z:0};
+  // Traffic: every drivable road, plus the four-lane roundabout circulating counter-clockwise.
+  const roundabout=roundaboutRing?{points:roundaboutRing,offsets:[-4.725,-1.575,1.575,4.725]}:null;
+  const roads=allRoadLines.filter(r=>r.oneway!=='roundabout');
+  traffic=createTraffic(THREE,mergeGeometries,scene,{roads,roundabout,rand:rng,groundY:.05});
+  const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
+  people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,groundY:.03});
+  // Syrian flag on a tall pole in open ground near the square.
+  const flagSpot=findOpenSpot({cx:c.x,cz:c.z,minR:70,maxR:240,roadClear:9,bldClear:14,prefer:-Math.PI/2,weight:12});
+  if(flagSpot)flagProps.push(createFlag(THREE,scene,{x:flagSpot.x,y:baseGroundY(flagSpot.x,flagSpot.z),z:flagSpot.z,poleHeight:32,width:10.5,windYaw:.5}));
+  // A smaller flag on the Opera House roof.
+  flagProps.push(createFlag(THREE,scene,{x:188,y:14.6,z:176,poleHeight:11,width:4.2,windYaw:.4}));
+  // LED advertising screen west of the circle, facing it.
+  const adSpot=findOpenSpot({cx:c.x,cz:c.z,minR:62,maxR:200,roadClear:6,bldClear:12,prefer:Math.PI,weight:25});
+  if(adSpot)billboard=createBillboard(THREE,scene,{x:adSpot.x,z:adSpot.z,faceX:c.x,faceZ:c.z,groundY:baseGroundY(adSpot.x,adSpot.z)});
+  console.info('life:',traffic.carCount,'cars',traffic.laneCount,'lanes',people.count,'people','flag',flagSpot,'billboard',adSpot);
+}
+function setNightMode(enabled){nightMode=enabled;if(traffic)traffic.setNight(enabled);sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;circleLampMat.emissiveIntensity=enabled?4:.5;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;poolWaterMat.emissive.setHex(enabled?0x123c48:0x0b2a30);poolWaterMat.emissiveIntensity=enabled?.22:.05;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='KeyF'&&!e.repeat)setFlying(!flying)});addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0},firstPerson=false;camera.rotation.set(pitch,yaw,0,'YXZ');
@@ -1742,6 +1790,6 @@ function updatePlayer(dt){
   camera.lookAt(target);
  }
 }
-const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);buildingChunker.update(camera);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);buildingChunker.update(camera);if(traffic)traffic.update(dt,camera);if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
 </script></body></html>
