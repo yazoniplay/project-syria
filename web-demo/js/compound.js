@@ -10,7 +10,6 @@
 // right, z = photo down, rotated into the world by FRAME_ROT. Accuracy is a few metres; the
 // buildings' interiors, heights and facades are still procedural.
 
-const PARK_ROT = 66 * Math.PI / 180;     // the lawn/channel/building trio was traced from a photo turned 66 deg vs the overview; it sits WEST-north-west of the circle
 const FRAME_ROT = -15 * Math.PI / 180;   // photo frame -> world, from the OSM road overlay
 const rr = (a, b, r) => a + (b - a) * r;
 
@@ -144,63 +143,61 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   compound.position.set(-8.3, groundY, -213.3);   // cross-pool centre, from the overview registration
   frame.add(compound); all.push(compound);
 
-  // =========================================================== park, promenade, channel (polar about the circle centre)
-  // phi is measured clockwise from photo-up, r in metres from the circle centre.
-  const pol = (r, phi) => [r * Math.sin(phi), -r * Math.cos(phi)];
-  const sectorShape = (rIn, rOut, p0, p1) => {
-    const s = new THREE.Shape(), a0 = Math.PI / 2 - p1, a1 = Math.PI / 2 - p0;
-    s.absarc(0, 0, rOut, a0, a1, false); s.absarc(0, 0, rIn, a1, a0, true); s.closePath(); return s;
+  // =========================================================== lawn, promenade, Barada channel, big white building
+  // Outlines traced on the overview photo (3 px/m, circle centre at pixel (560,1250), same registration as the
+  // OSM roads). Crop pixels -> photo-frame metres: u = (px - 560) / 3, v = (py - 750) / 3.
+  const T = pts => pts.map(([x, y]) => [(x - 560) / 3, (y - 750) / 3]);
+  const LAWN = T([[352, 488], [385, 505], [400, 540], [401, 590], [386, 640], [356, 690], [321, 716], [281, 736], [246, 736], [241, 682], [251, 640], [281, 600], [311, 560], [331, 520]]);
+  const CHANNEL = T([[345, 405], [300, 435], [250, 480], [205, 545], [175, 620], [158, 700], [155, 790]]);
+  const PROMENADE = T([[375, 440], [330, 462], [285, 500], [248, 555], [228, 620], [220, 690], [222, 760]]);
+  const BUILDING = T([[200, 162], [248, 192], [294, 350], [288, 385], [238, 440], [165, 493], [120, 488], [60, 455], [30, 435], [60, 380], [100, 330], [150, 260]]);
+  const pip = (poly, u, v) => { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > v) !== (yj > v) && u < (xj - xi) * (v - yi) / (yj - yi) + xi) ins = !ins; } return ins; };
+  const distLine = (line, u, v) => { let best = 1e9; for (let i = 1; i < line.length; i++) { const [ax, ay] = line[i - 1], [bx, by] = line[i], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy))); best = Math.min(best, Math.hypot(u - ax - dx * t, v - ay - dy * t)); } return best; };
+  const ribbon = (parent, line, width, mat, y) => {
+    const pos = [], idx = [];
+    for (let i = 0; i < line.length; i++) {
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * width / 2, nz = dx / l * width / 2;
+      pos.push(line[i][0] + nx, y, line[i][1] + nz, line[i][0] - nx, y, line[i][1] - nz);
+      if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    mat.side = THREE.DoubleSide;
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; parent.add(m); return m;
   };
-  const D = Math.PI / 180;
-  const park = new THREE.Group(); park.position.y = groundY; park.rotation.y = PARK_ROT; frame.add(park); all.push(park);
-  {
-    const g = park;
-    // promenade between the lawn and the channel
-    const pavingM = paving.clone(); pavingM.needsUpdate = true; pavingM.repeat.set(.12, .12);   // UVs of shape geometry are in metres
-    flat(g, new THREE.ShapeGeometry(sectorShape(96, 121, -24 * D, 34 * D), 48), M(0xffffff, .95, { map: pavingM }), .04);
-    // lawn: traced outline (photo metres), split by the central path
-    const outline = [[-33.0, -82.9], [-27.2, -90.7], [-17.9, -96.1], [-5.2, -99.5], [6.4, -101.2], [20.3, -101.2], [34.2, -100.0], [45.7, -96.1], [53.1, -90.3], [56.9, -85.2], [50.4, -76.4], [41.1, -69.4], [29.5, -64.8], [18.0, -63.4], [1.8, -64.1], [-9.8, -66.0], [-21.4, -69.4]];
-    const lawnTex = lawn('#8b8a4c', 1); lawnTex.repeat.set(.1, .1);
-    const lawnMat = M(0xffffff, 1, { map: lawnTex, side: THREE.DoubleSide });
-    const sh = new THREE.Shape(); outline.forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z)); sh.closePath();
-    flat(g, new THREE.ShapeGeometry(sh), lawnMat, .06);
-    flat(g, new THREE.PlaneGeometry(2.4, 38), M(0xbdb8ad, .9), .07).position.set(7.6, .07, -82);
-    // railing along the south-east edge of the lawn
-    const post = new THREE.CylinderGeometry(.04, .04, 1, 5), posts = [];
-    for (let i = 8; i < outline.length - 1; i++) {
-      const [ax, az] = outline[i], [bx, bz] = outline[i + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2.2));
-      for (let k = 0; k < n; k++) posts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
-    }
-    const im = new THREE.InstancedMesh(post, dark, posts.length), m4 = new THREE.Matrix4();
-    posts.forEach(([x, z], i) => { m4.makeTranslation(x, .5, z); im.setMatrixAt(i, m4); }); g.add(im);
-    // Barada channel: ring r 121..134 about the circle centre
-    const water = flat(g, new THREE.ShapeGeometry(sectorShape(122.2, 132.8, -26 * D, 38 * D), 64), waterMat, .06);
-    const wall = M(0xb8b3a7, .9);
-    for (const [r0, r1] of [[121, 122.2], [132.8, 134]]) {
-      const geo = new THREE.ExtrudeGeometry(sectorShape(r0, r1, -26 * D, 38 * D), { depth: 1.1, bevelEnabled: false, curveSegments: 64 });
-      geo.rotateX(-Math.PI / 2); add(g, new THREE.Mesh(geo, wall));
-    }
-  }
+  const smooth = (line, n = 6) => { const out = []; for (let i = 0; i < line.length - 1; i++) for (let k = 0; k < n; k++) { const t = k / n, p0 = line[Math.max(0, i - 1)], p1 = line[i], p2 = line[i + 1], p3 = line[Math.min(line.length - 1, i + 2)]; out.push([0, 1].map(c => .5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t * t * t))); } out.push(line[line.length - 1]); return out; };
+  const shapeOf = poly => { const sh = new THREE.Shape(); poly.forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z)); sh.closePath(); return sh; };
 
-  // =========================================================== large curved building north-east of the park
-  const curved = new THREE.Group(); curved.position.y = groundY; curved.rotation.y = PARK_ROT; frame.add(curved); all.push(curved);
+  const park = new THREE.Group(); park.position.y = groundY; frame.add(park); all.push(park);
   {
-    const g = curved, side = facade(10, 5, { band: true, wall: '#dcd8cf', glass: '#2c4350' });
-    const n = 10, rMid = 164, depth = 36, p0 = 2 * D, p1 = 36 * D, height = 22;
-    const chord = 2 * rMid * Math.sin((p1 - p0) / n / 2) + .6;
-    for (let i = 0; i < n; i++) {
-      const p = p0 + (p1 - p0) * (i + .5) / n, [x, z] = pol(rMid, p);
-      const b = add(g, new THREE.Mesh(new THREE.BoxGeometry(chord, height, depth), [side, side, roofWhite, roofWhite, side, side]));
-      b.position.set(x, height / 2, z); b.rotation.y = -p;
-      for (let k = 0; k < 6; k++) {
-        const c = new THREE.Mesh(new THREE.BoxGeometry(1.5 + lcg() * 3, 1 + lcg() * 1.4, 1.5 + lcg() * 2), M(0xcfcac0, .9));
-        const [cx2, cz2] = pol(rMid + (lcg() - .5) * (depth - 6), p + (lcg() - .5) * (p1 - p0) / n);
-        c.position.set(cx2, height + .9, cz2); g.add(c);
-      }
+    const g = park, chan = smooth(CHANNEL), prom = smooth(PROMENADE);
+    const pavingM = paving.clone(); pavingM.needsUpdate = true; pavingM.repeat.set(.12, .12);
+    ribbon(g, prom, 15, M(0xffffff, .95, { map: pavingM }), .09);
+    const lawnTex = lawn('#8b8a4c', 1); lawnTex.repeat.set(.1, .1);
+    flat(g, new THREE.ShapeGeometry(shapeOf(LAWN)), M(0xffffff, 1, { map: lawnTex, side: THREE.DoubleSide }), .12);
+    // railing along the circle-side edge of the lawn
+    const post = new THREE.CylinderGeometry(.04, .04, 1, 5), posts = [];
+    for (let i = 2; i < 9; i++) { const [ax, az] = LAWN[i], [bx, bz] = LAWN[i + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2.2)); for (let k = 0; k < n; k++) posts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]); }
+    const im = new THREE.InstancedMesh(post, dark, posts.length), m4 = new THREE.Matrix4();
+    posts.forEach(([x, z], i) => { m4.makeTranslation(x, .6, z); im.setMatrixAt(i, m4); }); g.add(im);
+    // channel: concrete edges then water
+    ribbon(g, chan, 13.6, M(0xb8b3a7, .9), .1);
+    ribbon(g, chan, 10.8, waterMat, .14);
+  }
+  const curved = new THREE.Group(); curved.position.y = groundY; frame.add(curved); all.push(curved);
+  {
+    const g = curved, height = 22;
+    const wall = facade(1, 1, { band: true, wall: '#dcd8cf', glass: '#2c4350' }).map;
+    wall.wrapS = wall.wrapT = THREE.RepeatWrapping; wall.repeat.set(.28, .31);
+    const geo = new THREE.ExtrudeGeometry(shapeOf(BUILDING), { depth: height, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    add(g, new THREE.Mesh(geo, [roofWhite, M(0xffffff, .88, { map: wall })]));
+    let cx = 0, cz = 0; BUILDING.forEach(([x, z]) => { cx += x / BUILDING.length; cz += z / BUILDING.length; });
+    for (let k = 0; k < 40; k++) {                                  // roof clutter: plant rooms, AC units, tanks
+      const u = cx + (lcg() - .5) * 120, v = cz + (lcg() - .5) * 120;
+      if (!pip(BUILDING, u, v)) continue;
+      const c = new THREE.Mesh(new THREE.BoxGeometry(1.5 + lcg() * 3, 1 + lcg() * 1.4, 1.5 + lcg() * 2), M(0xcfcac0, .9));
+      c.position.set(u, height + .7, v); g.add(c);
     }
-    // long low white-roofed building north-west of it
-    const [lx, lz] = pol(175, -8 * D);
-    building(g, 30, 7, 11, lx, lz, facade(8, 2, { wall: '#e4dfd3' }), roofWhite, 8 * D);
   }
 
   // =========================================================== footprint replacement zones
@@ -208,26 +205,23 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   const replaces = (px, pz) => {
     const u = px * cs - pz * sn, v = px * sn + pz * cs;            // world -> photo frame
     if (u > -68 && u < 97 && v > -313 && v < -147) return true;    // compound
-    const r = Math.hypot(u, v), phi = Math.atan2(u, -v);
-    const q = phi + PARK_ROT;                                      // into the trio's own angle
-    return r > 62 && r < 196 && q > -28 * D && q < 40 * D;   // park, channel, curved building
+    return pip(BUILDING, u, v) || pip(LAWN, u, v) || distLine(CHANNEL, u, v) < 9 || distLine(PROMENADE, u, v) < 9;
   };
-  // OSM draws Adnan al-Maliki through the middle of the park; on the ground it is lawn, promenade and channel.
-  const inParkCore = (px, pz) => {
-    const u = px * cs - pz * sn, v = px * sn + pz * cs, r = Math.hypot(u, v), phi = Math.atan2(u, -v);
-    return r > 66 && r < 136 && Math.abs(phi + PARK_ROT - 6 * D) < 22 * D;
-  };
+  // OSM draws roads where the lawn and channel actually are
   const clipRoad = pts => {
     const out = []; let cur = [];
     const dense = [];
-    for (let i = 0; i < pts.length; i++) {          // densify so long segments that cross the park are caught
+    for (let i = 0; i < pts.length; i++) {
       dense.push(pts[i]);
       if (i + 1 < pts.length) {
         const a = pts[i], b = pts[i + 1], n = Math.floor(Math.hypot(b.x - a.x, b.z - a.z) / 4);
         for (let k = 1; k <= n; k++) dense.push({ x: a.x + (b.x - a.x) * k / (n + 1), z: a.z + (b.z - a.z) * k / (n + 1) });
       }
     }
-    for (const p of dense) { if (inParkCore(p.x, p.z)) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p); }
+    for (const p of dense) {
+      const u = p.x * cs - p.z * sn, v = p.x * sn + p.z * cs;
+      if (pip(LAWN, u, v) || distLine(CHANNEL, u, v) < 4) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p);
+    }
     if (cur.length > 1) out.push(cur);
     return out;
   };
