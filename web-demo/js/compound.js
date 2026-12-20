@@ -10,6 +10,7 @@
 // right, z = photo down, rotated into the world by FRAME_ROT. Accuracy is a few metres; the
 // buildings' interiors, heights and facades are still procedural.
 
+const PARK_ROT = 66 * Math.PI / 180;     // the lawn/channel/building trio was traced from a photo turned 66 deg vs the overview; it sits WEST-north-west of the circle
 const FRAME_ROT = -15 * Math.PI / 180;   // photo frame -> world, from the OSM road overlay
 const rr = (a, b, r) => a + (b - a) * r;
 
@@ -151,7 +152,7 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
     s.absarc(0, 0, rOut, a0, a1, false); s.absarc(0, 0, rIn, a1, a0, true); s.closePath(); return s;
   };
   const D = Math.PI / 180;
-  const park = new THREE.Group(); park.position.y = groundY; frame.add(park); all.push(park);
+  const park = new THREE.Group(); park.position.y = groundY; park.rotation.y = PARK_ROT; frame.add(park); all.push(park);
   {
     const g = park;
     // promenade between the lawn and the channel
@@ -182,7 +183,7 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   }
 
   // =========================================================== large curved building north-east of the park
-  const curved = new THREE.Group(); curved.position.y = groundY; frame.add(curved); all.push(curved);
+  const curved = new THREE.Group(); curved.position.y = groundY; curved.rotation.y = PARK_ROT; frame.add(curved); all.push(curved);
   {
     const g = curved, side = facade(10, 5, { band: true, wall: '#dcd8cf', glass: '#2c4350' });
     const n = 10, rMid = 164, depth = 36, p0 = 2 * D, p1 = 36 * D, height = 22;
@@ -208,12 +209,13 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
     const u = px * cs - pz * sn, v = px * sn + pz * cs;            // world -> photo frame
     if (u > -68 && u < 97 && v > -313 && v < -147) return true;    // compound
     const r = Math.hypot(u, v), phi = Math.atan2(u, -v);
-    return v < 0 && r > 62 && r < 196 && phi > -28 * D && phi < 40 * D;   // park, channel, curved building
+    const q = phi + PARK_ROT;                                      // into the trio's own angle
+    return r > 62 && r < 196 && q > -28 * D && q < 40 * D;   // park, channel, curved building
   };
   // OSM draws Adnan al-Maliki through the middle of the park; on the ground it is lawn, promenade and channel.
   const inParkCore = (px, pz) => {
     const u = px * cs - pz * sn, v = px * sn + pz * cs, r = Math.hypot(u, v), phi = Math.atan2(u, -v);
-    return v < 0 && r > 66 && r < 136 && Math.abs(phi) < 22 * D;
+    return r > 66 && r < 136 && Math.abs(phi + PARK_ROT - 6 * D) < 22 * D;
   };
   const clipRoad = pts => {
     const out = []; let cur = [];
