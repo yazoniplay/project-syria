@@ -37,6 +37,7 @@ import { createChunker, mergeStaticGroup } from './js/chunking.js';
 import { createTraffic } from './js/vehicles.js';
 import { createPeople } from './js/people.js';
 import { createFlag, createBillboard } from './js/props.js';
+import { createSites } from './js/compound.js';
 import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();
@@ -339,6 +340,7 @@ function ribbonGeometry(points,width,y){
 const markingMat=new THREE.MeshStandardMaterial({color:0xf1e8cf,roughness:.9});
 const curbMat=new THREE.MeshStandardMaterial({color:0x8c877d,roughness:1});
 const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[],tunnelRoadFeatures=[];
+let siteReplaces=()=>false;
 let roundaboutRing=null,traffic=null,people=null,billboard=null;const flagProps=[];
 let roundaboutFountainCenter=null,roundaboutFountainRadius=19.35;
 function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
@@ -441,6 +443,7 @@ function addBuildingFeature(feature){
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
     const radius=Math.max(...pts.map(p=>Math.hypot(p.x-center.x,p.z-center.z)));
     if(radius<1||radius>300)continue;
+    if(siteReplaces(center.x,center.z))continue;
     const footprintKey=buildingFootprintKey(pts);
     // Suppress only the exact mapped footprint represented by a custom landmark,
     // or an exact duplicate polygon/outer-way pair. Nearby buildings stay intact.
@@ -1634,6 +1637,7 @@ async function load(){
     console.error('Project Syria map load failed:',e);
   }
 }
+{const sites=createSites(THREE,scene,{groundY:0});siteReplaces=sites.replaces;}
 await load();
 // Spatially index building footprints so player collision checks only inspect nearby buildings.
 // The previous implementation scanned every footprint on every movement frame.
