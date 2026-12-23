@@ -1119,6 +1119,14 @@ function addWaterway(feature){
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();waterBatches.push(geo);roadCount++;
   }
 }
+function roadWidthOf(tags){
+  const tag=tags.highway;let width=widthByType[tag]||4;
+  const taggedWidth=parseFloat(String(tags.width||'').replace(/[^0-9.]/g,''));
+  const lanes=parseInt(tags.lanes,10);
+  if(Number.isFinite(taggedWidth)&&taggedWidth>=1&&taggedWidth<=30)width=taggedWidth;
+  else if(Number.isFinite(lanes)&&lanes>=1&&lanes<=6&&!['footway','path','pedestrian','steps'].includes(tag))width=Math.max(width,lanes*3.15);
+  return width;
+}
 function addRoadFeature(feature){
   const tags=feature.properties||{},g=feature.geometry,tag=tags.highway;
   const lines=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
@@ -1127,11 +1135,7 @@ function addRoadFeature(feature){
     for(const line of lines){const points=line.map(([lon,lat])=>toLocal(lat,lon));if(points.length>1)tunnelRoadFeatures.push({points,tags});}
     return;
   }
-  let width=widthByType[tag]||4;
-  const taggedWidth=parseFloat(String(tags.width||'').replace(/[^0-9.]/g,''));
-  const lanes=parseInt(tags.lanes,10);
-  if(Number.isFinite(taggedWidth)&&taggedWidth>=1&&taggedWidth<=30)width=taggedWidth;
-  else if(Number.isFinite(lanes)&&lanes>=1&&lanes<=6&&!['footway','path','pedestrian','steps'].includes(tag))width=Math.max(width,lanes*3.15);
+  const width=roadWidthOf(tags);
   for(const line of lines){
     const pts=line.map(([lon,lat])=>toLocal(lat,lon));
     for(const part of siteClipRoad(pts))addRoad(part,width,tag,tags.oneway);
@@ -1569,6 +1573,23 @@ async function load(){
     const osmKeep=f=>{const p=f.properties||{};return !overture.length||p.name||p.height||p['building:levels']||(p.building&&p.building!=='yes');};
     const buildingFeatures=[...data.features.filter(f=>f.properties?.building&&osmKeep(f)),...overture.filter(f=>!nearLandmark(f))];
     const rankBuildingGeometry=f=>f.geometry?.type==='MultiPolygon'?0:f.geometry?.type==='Polygon'?1:f.geometry?.type==='LineString'?2:f.geometry?.type==='MultiLineString'?3:4;
+    // Buildings must not sit on carriageways: sample each footprint and drop it when a meaningful share lies inside a road corridor.
+    const corridor=new Map(),CELL=40,cellKey=(x,z)=>Math.floor(x/CELL)+','+Math.floor(z/CELL);
+    const NO_VEHICLE=new Set(['footway','path','steps','pedestrian','cycleway','corridor','bridleway','track']);
+    for(const f of data.features){
+      const t=f.properties||{};if(!t.highway||NO_VEHICLE.has(t.highway)||t.tunnel==='yes'||Number(t.layer||0)<0)continue;
+      const g=f.geometry,lines=g?.type==='LineString'?[g.coordinates]:g?.type==='MultiLineString'?g.coordinates:[];
+      const hw=(t.junction==='roundabout'?14:roadWidthOf(t))/2;
+      for(const line of lines){const p=line.map(([lon,lat])=>toLocal(lat,lon));for(let i=1;i<p.length;i++){const seg={ax:p[i-1].x,az:p[i-1].z,bx:p[i].x,bz:p[i].z,hw};
+        for(let cx=Math.floor((Math.min(seg.ax,seg.bx)-hw)/CELL);cx<=Math.floor((Math.max(seg.ax,seg.bx)+hw)/CELL);cx++)for(let cz=Math.floor((Math.min(seg.az,seg.bz)-hw)/CELL);cz<=Math.floor((Math.max(seg.az,seg.bz)+hw)/CELL);cz++){const k=cx+','+cz;(corridor.get(k)||corridor.set(k,[]).get(k)).push(seg);}}}
+    }
+    const onRoad=(x,z)=>{const list=corridor.get(cellKey(x,z));if(!list)return false;for(const s of list){const dx=s.bx-s.ax,dz=s.bz-s.az,l2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((x-s.ax)*dx+(z-s.az)*dz)/l2));if(Math.hypot(x-s.ax-dx*t,z-s.az-dz*t)<s.hw)return true;}return false;};
+    const roadShare=f=>{const ring=buildingRings(f.geometry)[0];if(!ring||ring.length<3)return 0;const p=ring.map(([lon,lat])=>toLocal(lat,lon));let n=0,hit=0;
+      for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],steps=Math.max(1,Math.round(Math.hypot(b.x-a.x,b.z-a.z)/2.5));for(let k=0;k<steps;k++){n++;if(onRoad(a.x+(b.x-a.x)*k/steps,a.z+(b.z-a.z)*k/steps))hit++;}}
+      let cx=0,cz=0;for(const q of p){cx+=q.x/p.length;cz+=q.z/p.length;}n++;if(onRoad(cx,cz))hit++;return hit/n;};
+    const keptBuildings=buildingFeatures.filter(f=>roadShare(f)<.1);
+    console.info('buildings on roads removed:',buildingFeatures.length-keptBuildings.length);
+    buildingFeatures.length=0;buildingFeatures.push(...keptBuildings);
     buildingFeatures.sort((a,b)=>rankBuildingGeometry(a)-rankBuildingGeometry(b));
     for(const feature of buildingFeatures)addBuildingFeature(feature);
 
