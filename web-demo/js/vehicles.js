@@ -110,24 +110,12 @@ const SPEED = { motorway: 17, motorway_link: 11, trunk: 14, trunk_link: 10, prim
 const SPACING = { motorway: 15, trunk: 14, primary: 14, secondary: 18, tertiary: 22, residential: 38, unclassified: 38 };
 
 export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout, rand, groundY = .05, maxCars = 1500, range = 420 }) {
-  const mats = {
-    paint: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .36, metalness: .2 }),
-    glass: new THREE.MeshStandardMaterial({ color: 0x14191d, roughness: .08, metalness: .6 }),
-    black: new THREE.MeshStandardMaterial({ color: 0x0f1011, roughness: .85 }),
-    head: new THREE.MeshStandardMaterial({ color: 0xf5f3e8, roughness: .2, emissive: 0xfff2cc, emissiveIntensity: .25 }),
-    rim: new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: .3, metalness: .8 }),
-    tail: new THREE.MeshStandardMaterial({ color: 0x8a0f12, roughness: .3, emissive: 0xff1a12, emissiveIntensity: .55 })
-  };
-  const detailMats = [mats.glass, mats.black, mats.head, mats.tail, mats.rim];
-  const types = [sedan(THREE, mergeGeometries, mats), minibus(THREE, mergeGeometries, mats)].map(t => {
-    const cap = maxCars;
-    const paint = new THREE.InstancedMesh(t.paint, mats.paint, cap);
-    paint.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    const detail = new THREE.InstancedMesh(t.detail, detailMats, cap);
-    detail.instanceMatrix = paint.instanceMatrix; // shared
-    for (const m of [paint, detail]) { m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
-    return { paint, detail, n: 0 };
+  const fleet = createFleet(THREE, mergeGeometries);
+  const types = Object.create(null);
+  const getType = key => types[key] || (types[key] = {
+    parts: fleet.trafficParts(key, Math.max(maxCars, allCars.length), scene), n: 0
   });
+  const transform = new THREE.Object3D();
 
   // ---- lanes & cars
   const lanes = [];
@@ -246,7 +234,6 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
   const allCars = carsKept.concat(parkedCars);
 
   // ---- near-camera cars use the full Fleet Studio models; everything further away stays instanced
-  const fleet = createFleet(THREE, mergeGeometries);
   const heroGroup = new THREE.Group(); scene.add(heroGroup);
   const heroPool = {}, HERO_MAX = 5, HERO_RANGE = 30, HERO_RANGE2 = HERO_RANGE * HERO_RANGE;
   const acquire = (car, taken) => {
@@ -268,14 +255,15 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
   const warmNext = () => { if (warm < warmKeys.length) { try { fleet.template(warmKeys[warm++]); } catch (e) { console.warn('fleet warm-up', e); } setTimeout(warmNext, 60); } };
   setTimeout(warmNext, 1500);
 
-  const WB = 2.7, TURN_RATE = 9, wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const TURN_RATE = 3.8, MAX_TURN_RATE = 1.65;
+  const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
   const range2 = range * range;
   const cand = [];
   function update(dt, camera) {
     const cx = camera.position.x, cz = camera.position.z;
-    for (const t of types) t.n = 0;
+    for (const t of Object.values(types)) t.n = 0;
     cand.length = 0;
-    const damp = 1 - Math.exp(-dt * TURN_RATE), blendDecay = Math.exp(-dt * 1.6);
+    const blendDecay = Math.exp(-dt * 1.6);
     for (const car of allCars) {
       let lane = car.lane;
       const moving = lane.speed > 0;
@@ -287,13 +275,13 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
           const nxt = lane.closed ? null : pickNext(lane);
           if (lane.closed) car.s = over;
           else if (nxt) { car.bx = (car.bx || 0) + ex - nxt.xz[0]; car.bz = (car.bz || 0) + ez - nxt.xz[1]; car.lane = lane = nxt; car.s = over; }
-          else { car.s = over; car.th = undefined; car.bx = car.bz = 0; }
+          else { car.s = over; car.bx = car.bz = 0; }
         }
         if (car.bx) { car.bx *= blendDecay; car.bz *= blendDecay; if (Math.abs(car.bx) + Math.abs(car.bz) < .01) car.bx = car.bz = 0; }
       }
       const i0 = Math.min(lane.n - 1, Math.floor(car.s / lane.step));
       const dx0 = lane.xz[i0 * 2] - cx, dz0 = lane.xz[i0 * 2 + 1] - cz;
-      if (dx0 * dx0 + dz0 * dz0 > range2) { car.th = undefined; continue; }
+      if (dx0 * dx0 + dz0 * dz0 > range2) continue;
       // two-axle pose: rear axle on the lane, front axle one wheelbase ahead; heading follows the axle line and is eased
       const r = sampleLane(lane, car.s); const rx = r.x, rz = r.z; let hx = r.dx, hz = r.dz, mx = rx, mz = rz;
       if (moving) {
@@ -306,7 +294,13 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       const target = Math.atan2(hz, hx);
       let dth = 0;
       if (car.th === undefined) car.th = target;
-      else { dth = wrapAngle(target - car.th) * damp; car.th += dth; }
+      else {
+        const delta = wrapAngle(target - car.th);
+        dth = delta * (1 - Math.exp(-dt * TURN_RATE));
+        const maxStep = MAX_TURN_RATE * dt;
+        dth = Math.max(-maxStep, Math.min(maxStep, dth));
+        car.th = wrapAngle(car.th + dth);
+      }
       const x = mx + (car.bx || 0), z = mz + (car.bz || 0);
       const ddx = x - cx, ddz = z - cz, d2 = ddx * ddx + ddz * ddz;
       const item = { car, x, z, th: car.th, dth, d2 };
@@ -333,31 +327,29 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       for (const st of e.inst.steers) st.rotation.y = e.steer;
     }
     for (const list of Object.values(heroPool)) for (const e of list) if (!e.busy) { e.inst.obj.visible = false; e.car = e.car; }
-    for (const t of types) {
-      t.paint.count = t.detail.count = t.n;
-      t.paint.instanceMatrix.needsUpdate = true;
-      t.paint.instanceColor.needsUpdate = true;
+    for (const t of Object.values(types)) for (const part of t.parts) {
+      part.mesh.count = t.n;
+      part.mesh.instanceMatrix.needsUpdate = true;
+      if (part.paint && part.mesh.instanceColor) part.mesh.instanceColor.needsUpdate = true;
     }
   }
 
   function writeInstance(it) {
-    const car = it.car, t = types[car.type], i = t.n++;
-    const a = t.paint.instanceMatrix.array, o = i * 16;
-    const fx = Math.cos(it.th), fz = Math.sin(it.th);
-    const sx = car.len, sy = car.hgt, sz = car.wid;
-    a[o] = fx * sx; a[o + 1] = 0; a[o + 2] = fz * sx; a[o + 3] = 0;
-    a[o + 4] = 0; a[o + 5] = sy; a[o + 6] = 0; a[o + 7] = 0;
-    a[o + 8] = -fz * sz; a[o + 9] = 0; a[o + 10] = fx * sz; a[o + 11] = 0;
-    a[o + 12] = it.x; a[o + 13] = groundY; a[o + 14] = it.z; a[o + 15] = 1;
-    const c = t.paint.instanceColor.array;
-    c[i * 3] = car.color.r; c[i * 3 + 1] = car.color.g; c[i * 3 + 2] = car.color.b;
+    const car = it.car, t = getType(car.model), i = t.n++;
+    transform.position.set(it.x, groundY, it.z);
+    transform.rotation.set(0, Math.PI / 2 - it.th, 0);
+    transform.scale.set(1, 1, 1);
+    transform.updateMatrix();
+    for (const part of t.parts) {
+      part.mesh.setMatrixAt(i, transform.matrix);
+      if (part.paint && part.mesh.instanceColor) {
+        const a = part.mesh.instanceColor.array, o = i * 3;
+        a[o] = car.color.r; a[o + 1] = car.color.g; a[o + 2] = car.color.b;
+      }
+    }
   }
 
-  function setNight(on) {
-    mats.head.emissiveIntensity = on ? 2.4 : .25;
-    mats.tail.emissiveIntensity = on ? 1.6 : .55;
-    fleet.setNight(on);
-  }
+  function setNight(on) { fleet.setNight(on); }
 
   return { update, setNight, carCount: allCars.length, laneCount: lanes.length };
 }
