@@ -1,0 +1,56 @@
+name: Build map tiles (OSM + Overture + Copernicus DEM)
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Region name (output folder under web-demo/tiles)
+        default: damascus
+      bbox:
+        description: "west south east north (WGS84)"
+        default: "36.194 33.446 36.360 33.581"
+  push:
+    paths:
+      - ".github/workflows/build-tiles.yml"
+      - "Tools/tiles/build_tiles.py"
+
+permissions:
+  contents: write
+
+jobs:
+  tiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NAME: ${{ github.event.inputs.name || 'damascus' }}
+      BBOX: ${{ github.event.inputs.bbox || '36.194 33.446 36.360 33.581' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          python -m pip install overturemaps shapely rasterio numpy
+      - name: OSM extract (Geofabrik Syria)
+        run: |
+          curl -sSL -o syria.osm.pbf https://download.geofabrik.de/asia/syria-latest.osm.pbf
+          osmium extract -b "$(echo $BBOX | tr ' ' ',')" syria.osm.pbf -o region.osm.pbf
+          osmium export region.osm.pbf -f geojsonseq --geometry-types=linestring,polygon -o osm.geojsonseq
+          wc -l osm.geojsonseq
+      - name: Overture buildings
+        run: overturemaps download --bbox="$(echo $BBOX | tr ' ' ',')" -f geojson --type=building -o overture.geojson
+      - name: Cut tiles
+        run: |
+          rm -rf "web-demo/tiles/$NAME"
+          python Tools/tiles/build_tiles.py --bbox $BBOX --osm osm.geojsonseq --overture overture.geojson --dem --out "web-demo/tiles/$NAME"
+          du -sh "web-demo/tiles/$NAME"
+      - name: Commit tiles
+        run: |
+          git config user.name "yazoniplay"
+          git config user.email "yazoniplay@users.noreply.github.com"
+          git add -f "web-demo/tiles/$NAME"
+          git commit -m "Build $NAME tiles" || echo "no change"
+          git pull --rebase origin main
+          git push origin HEAD:main
