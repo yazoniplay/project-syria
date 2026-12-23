@@ -158,7 +158,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
   const warmNext = () => { if (warm < warmKeys.length) { try { fleet.template(warmKeys[warm++]); } catch (e) { console.warn('fleet warm-up', e); } setTimeout(warmNext, 60); } };
   setTimeout(warmNext, 1500);
 
-  const WB = 2.7, TURN_RATE = 3.8, MAX_TURN_RATE = 1.65;
+  const TURN_RATE = 3.8, MAX_TURN_RATE = 1.65;
   const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
   const range2 = range * range;
   const cand = [];
@@ -184,11 +184,12 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       }
       const i0 = Math.min(lane.n - 1, Math.floor(car.s / lane.step));
       const dx0 = lane.xz[i0 * 2] - cx, dz0 = lane.xz[i0 * 2 + 1] - cz;
-      if (dx0 * dx0 + dz0 * dz0 > range2) continue;
-      // two-axle pose: rear axle on the lane, front axle one wheelbase ahead; heading follows the axle line and is eased
+      // Keep heading current even while culled, so a car never reappears with stale steering.
       const r = sampleLane(lane, car.s); const rx = r.x, rz = r.z; let hx = r.dx, hz = r.dz, mx = rx, mz = rz;
+      const spec = fleet.SPECS[car.model];
+      const wheelbase = spec.frontWheelZ - spec.rearWheelZ;
       if (moving) {
-        let s2 = car.s + WB; if (s2 >= lane.total) s2 = lane.closed ? s2 - lane.total : lane.total - 1e-3;
+        let s2 = car.s + wheelbase; if (s2 >= lane.total) s2 = lane.closed ? s2 - lane.total : lane.total - 1e-3;
         const f = sampleLane(lane, s2);
         const ax = f.x - rx, az = f.z - rz, l = Math.hypot(ax, az);
         if (l > .5) { hx = ax / l; hz = az / l; mx = (rx + f.x) / 2; mz = (rz + f.z) / 2; }
@@ -204,6 +205,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
         dth = Math.max(-maxStep, Math.min(maxStep, dth));
         car.th = wrapAngle(car.th + dth);
       }
+      if (dx0 * dx0 + dz0 * dz0 > range2) continue;
       const x = mx + (car.bx || 0), z = mz + (car.bz || 0);
       const ddx = x - cx, ddz = z - cz, d2 = ddx * ddx + ddz * ddz;
       const item = { car, x, z, th: car.th, dth, d2 };
