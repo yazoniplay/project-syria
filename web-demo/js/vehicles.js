@@ -4,10 +4,29 @@
 import { createFleet } from './fleet.js';
 import { buildLane, sampleLane, offsetPolyline } from './lanes.js';
 
+// Exact eight paint swatches from the supplied Syrian Horizons Fleet Studio.
 const PAINT = [
-  [0xf1f1ee, 10], [0xc9ccce, 8], [0x2a2c30, 8], [0x55595e, 6], [0x1f3556, 4], [0x8a1c1f, 3], [0xb89b6a, 3], [0x3f5f4a, 2], [0xf0b81c, 0]
+  0xc8cdd4, // Silver
+  0xf1f2ef, // White
+  0x1c1e24, // Obsidian
+  0xe8b116, // Taxi Yellow
+  0x731d26, // Burgundy
+  0x1d4ed8, // Deep Blue
+  0xbfa888, // Desert Sand
+  0x4f5a44  // Olive
 ];
-const TAXI = 0xf3b50f;
+// All eight Fleet Studio vehicles participate equally in traffic. The sequence is
+// deliberately balanced: every block of eight cars contains every model, and each
+// model receives all eight paints before the cycle repeats.
+const MODEL_KEYS = ['sedan', 'pickup', 'rio', 'cerato', 'picanto', 'tucson', 'porter', 'h1'];
+let appearanceIndex = 0;
+function nextAppearance(THREE) {
+  const i = appearanceIndex++;
+  return {
+    model: MODEL_KEYS[i % MODEL_KEYS.length],
+    color: new THREE.Color(PAINT[Math.floor(i / MODEL_KEYS.length) % PAINT.length])
+  };
+}
 
 const SPEED = { motorway: 17, motorway_link: 11, trunk: 14, trunk_link: 10, primary: 12, primary_link: 9, secondary: 10, secondary_link: 8, tertiary: 8.5, tertiary_link: 7, residential: 6.5, unclassified: 6.5 };
 const SPACING = { motorway: 15, trunk: 14, primary: 14, secondary: 18, tertiary: 22, residential: 38, unclassified: 38 };
@@ -66,15 +85,6 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     for (const off of roundabout.offsets) { addLane(offsetPolyline(roundabout.points, off), 'trunk', true); if (lanes.length) lanes[lanes.length - 1].keep = true; }
   }
 
-  const WEIGHTS = [['sedan', .2], ['rio', .2], ['cerato', .14], ['picanto', .14], ['tucson', .14], ['pickup', .08]];
-  const pickModel = (van, taxi) => {
-    if (van) return rand() < .5 ? 'h1' : 'porter';
-    if (taxi) return ['sedan', 'rio', 'cerato'][Math.floor(rand() * 3)];
-    let t = rand() * WEIGHTS.reduce((a, w) => a + w[1], 0);
-    for (const [k, w] of WEIGHTS) { t -= w; if (t <= 0) return k; }
-    return 'sedan';
-  };
-
   // Where a lane ends, cars continue onto a lane that starts nearby and does not double back: that is how they turn.
   const CELL = 14, startGrid = new Map(), cellOf = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
   const tangentAt = (lane, i) => { const a = Math.max(0, Math.min(lane.n - 2, i)); const dx = lane.xz[a * 2 + 2] - lane.xz[a * 2], dz = lane.xz[a * 2 + 3] - lane.xz[a * 2 + 1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
@@ -109,32 +119,34 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     const count = Math.max(1, Math.floor(lane.total / lane.spacing));
     const phase = rand() * lane.spacing;
     for (let i = 0; i < count; i++) {
-      const roll = rand();
-      let paint = PAINT[0][0];
-      if (roll < .22) paint = TAXI;
-      else {
-        let t = rand() * PAINT.reduce((a, p) => a + p[1], 0);
-        for (const p of PAINT) { t -= p[1]; if (t <= 0) { paint = p[0]; break; } }
-      }
-      const van = roll > .22 && roll < .3;
+      const appearance = nextAppearance(THREE);
       cars.push({
-        model: pickModel(van, paint === TAXI), lane, s: (phase + i * lane.spacing + (rand() - .5) * lane.spacing * .35 + lane.total) % lane.total,
-        type: van ? 1 : 0, color: new THREE.Color(van ? 0xf0f0ec : paint),
-        len: van ? 1 : .94 + rand() * .14, wid: 1, hgt: van ? 1 : .96 + rand() * .1
+        model: appearance.model, lane, s: (phase + i * lane.spacing + (rand() - .5) * lane.spacing * .35 + lane.total) % lane.total,
+        type: appearance.model === 'h1' || appearance.model === 'porter' ? 1 : 0,
+        color: appearance.color,
+        len: 1, wid: 1, hgt: 1
       });
     }
   }
   for (const lane of parkedLanes) {
     for (let d = 5 + rand() * 6; d < lane.total - 5; d += 6.2 + rand() * 7) {
       if (rand() > .42) continue;
-      const van = rand() < .08;
-      parkedCars.push({ model: pickModel(van, false), lane, s: d, type: van ? 1 : 0, color: new THREE.Color(van ? 0xf0f0ec : (rand() < .12 ? TAXI : PAINT[Math.floor(rand() * 7)][0])), len: van ? 1 : .94 + rand() * .14, wid: 1, hgt: van ? 1 : .96 + rand() * .1, flip: lane.flip !== (rand() < .1) });
+      const appearance = nextAppearance(THREE);
+      parkedCars.push({
+        model: appearance.model, lane, s: d,
+        type: appearance.model === 'h1' || appearance.model === 'porter' ? 1 : 0,
+        color: appearance.color, len: 1, wid: 1, hgt: 1,
+        flip: lane.flip !== (rand() < .1)
+      });
     }
   }
   // The roundabout is the focal point, so its cars are always kept; the rest are a random sample.
   const pinned = cars.filter(c => c.lane.keep), rest = cars.filter(c => !c.lane.keep).sort(() => rand() - .5);
   const carsKept = pinned.concat(rest).slice(0, maxCars);
   const allCars = carsKept.concat(parkedCars);
+  const modelCounts = Object.fromEntries(MODEL_KEYS.map(key => [key, allCars.filter(car => car.model === key).length]));
+  const paintCounts = Object.fromEntries(PAINT.map((hex, i) => [['Silver','White','Obsidian','Taxi Yellow','Burgundy','Deep Blue','Desert Sand','Olive'][i], allCars.filter(car => car.color.getHex() === hex).length]));
+  console.info('Fleet Studio traffic — all 8 models:', modelCounts, 'all 8 paints:', paintCounts);
 
   // ---- near-camera cars use the full Fleet Studio models; everything further away stays instanced
   const heroGroup = new THREE.Group(); scene.add(heroGroup);
