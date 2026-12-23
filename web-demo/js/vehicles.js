@@ -1,105 +1,8 @@
-// Cars, taxis and minibuses driving the road lanes (right-hand traffic).
-// Each vehicle type is two InstancedMeshes sharing one matrix buffer: the paint
-// (tinted per instance) and the detail parts (glass, tyres, lights), so the
-// glass never picks up the body colour.
+// Traffic uses the exact Syrian Horizons Fleet Studio vehicle geometry at every distance.
+// Close vehicles retain individual animated wheels and front steering; distant vehicles
+// use instanced copies of the same baked models to keep the city performant.
 import { createFleet } from './fleet.js';
 import { buildLane, sampleLane, offsetPolyline } from './lanes.js';
-
-function prep(THREE, g) {
-  let c = g.index ? g.toNonIndexed() : g.clone();
-  for (const name of Object.keys(c.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') c.deleteAttribute(name);
-  if (!c.attributes.normal) c.computeVertexNormals();
-  if (!c.attributes.uv) c.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(c.attributes.position.count * 2), 2));
-  return c;
-}
-
-// Side profile (x = length, y = height) extruded across the width.
-function profile(THREE, build, width, bevel = .06) {
-  const s = new THREE.Shape();
-  build(s);
-  const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(.01, width - bevel * 2), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 7 });
-  g.translate(0, 0, -(width - bevel * 2) / 2);
-  return g;
-}
-
-const box = (THREE, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz);
-  g.translate(x, y, z);
-  return g;
-};
-const wheel = (THREE, x, y, z, r = .33, w = .24) => {
-  const g = new THREE.CylinderGeometry(r, r, w, 16);
-  g.rotateX(Math.PI / 2);
-  g.translate(x, y, z);
-  return g;
-};
-
-function finish(THREE, mergeGeometries, parts, mats) {
-  const paint = mergeGeometries(parts.paint.map(g => prep(THREE, g)), false);
-  const groups = ['glass', 'black', 'head', 'tail', 'rim'].map(k => mergeGeometries(parts[k].map(g => prep(THREE, g)), false));
-  const detail = mergeGeometries(groups, true);
-  return { paint, detail, mats };
-}
-
-function sedan(THREE, mergeGeometries, mats) {
-  const body = profile(THREE, s => {
-    s.moveTo(-2.1, .3); s.lineTo(2.05, .3);
-    s.quadraticCurveTo(2.2, .32, 2.2, .58); s.lineTo(2.17, .74);
-    s.quadraticCurveTo(2.08, .9, 1.65, .95); s.lineTo(.9, .99);
-    s.lineTo(-1.55, .99); s.lineTo(-2.04, .98);
-    s.quadraticCurveTo(-2.2, .95, -2.2, .72); s.lineTo(-2.2, .42);
-    s.quadraticCurveTo(-2.2, .3, -2.1, .3);
-  }, 1.8);
-  const glass = profile(THREE, s => {
-    s.moveTo(.98, .96); s.lineTo(.3, 1.4); s.lineTo(-1.0, 1.4); s.lineTo(-1.55, .96); s.lineTo(.98, .96);
-  }, 1.6, .02);
-  const roof = box(THREE, 1.4, .07, 1.62, -.35, 1.425, 0);
-  const pillarB = box(THREE, .1, .46, 1.64, -.3, 1.19, 0);
-  const pillarA = box(THREE, .07, .8, 1.62, .64, 1.19, 0, 0, 0, 1.02);
-  const pillarC = box(THREE, .07, .7, 1.62, -1.275, 1.19, 0, 0, 0, -.92);
-  const wheels = [[1.35, .83], [1.35, -.83], [-1.3, .83], [-1.3, -.83]].map(([x, z]) => wheel(THREE, x, .33, z));
-  const parts = {
-    paint: [body, roof, pillarA, pillarB, pillarC],
-    glass: [glass],
-    black: [...wheels, box(THREE, 4.0, .14, 1.5, 0, .22, 0), box(THREE, .08, .16, 1.5, 2.2, .42, 0), box(THREE, .08, .16, 1.5, -2.22, .42, 0), box(THREE, .06, .14, .9, 2.2, .66, 0), box(THREE, .02, .12, .5, 2.24, .38, 0), box(THREE, .02, .12, .5, -2.26, .4, 0)],
-    head: [box(THREE, .1, .13, .36, 2.16, .76, .62), box(THREE, .1, .13, .36, 2.16, .76, -.62)],
-    tail: [box(THREE, .08, .13, .38, -2.2, .8, .66), box(THREE, .08, .13, .38, -2.2, .8, -.66)],
-    rim: [[1.35, .9], [1.35, -.9], [-1.3, .9], [-1.3, -.9]].map(([x, z]) => wheel(THREE, x, .33, z, .19, .12))
-  };
-  // door seams, window trim and mirrors
-  for (const side of [-1, 1]) {
-    for (const x of [.45, -.55, -1.25]) parts.black.push(box(THREE, .02, .5, .02, x, .74, side * .92));
-    parts.black.push(box(THREE, 1.6, .03, .02, -.3, 1.0, side * .81));
-    parts.paint.push(box(THREE, .16, .1, .12, .74, 1.0, side * .97));
-  }
-  return finish(THREE, mergeGeometries, parts, mats);
-}
-
-function minibus(THREE, mergeGeometries, mats) {
-  const body = profile(THREE, s => {
-    s.moveTo(-2.55, .34); s.lineTo(2.4, .34);
-    s.quadraticCurveTo(2.62, .36, 2.62, .6); s.lineTo(2.6, 1.0);
-    s.quadraticCurveTo(2.55, 1.18, 2.3, 1.25); s.lineTo(1.75, 2.0);
-    s.lineTo(-2.45, 2.04);
-    s.quadraticCurveTo(-2.62, 2.02, -2.62, 1.8); s.lineTo(-2.62, .5);
-    s.quadraticCurveTo(-2.62, .34, -2.5, .34);
-  }, 1.95);
-  const sideGlass = [[-1.2, 1.45], [.1, 1.45], [1.3, 1.45]].map(([x, y]) => box(THREE, 1.05, .6, 2.0, x, y + .1, 0));
-  const wind = box(THREE, .05, .62, 1.7, 2.02, 1.62, 0, 0, 0, -.9);
-  const rearWin = box(THREE, .05, .6, 1.6, -2.64, 1.5, 0);
-  const wheels = [[1.55, .96], [1.55, -.96], [-1.55, .96], [-1.55, -.96]].map(([x, z]) => wheel(THREE, x, .37, z, .37, .26));
-  const parts = {
-    paint: [body],
-    glass: [...sideGlass, wind, rearWin],
-    black: [...wheels, box(THREE, 4.6, .14, 1.7, 0, .27, 0), box(THREE, .08, .2, 1.8, 2.62, .46, 0), box(THREE, .08, .2, 1.8, -2.65, .46, 0)],
-    head: [box(THREE, .1, .16, .4, 2.6, .8, .72), box(THREE, .1, .16, .4, 2.6, .8, -.72)],
-    tail: [box(THREE, .08, .18, .3, -2.64, .85, .85), box(THREE, .08, .18, .3, -2.64, .85, -.85)],
-    rim: [[1.55, 1.04], [1.55, -1.04], [-1.55, 1.04], [-1.55, -1.04]].map(([x, z]) => wheel(THREE, x, .37, z, .21, .1))
-  };
-  for (const side of [-1, 1]) { parts.paint.push(box(THREE, .16, .22, .14, 2.05, 1.5, side * 1.05)); for (const x of [-2.0, -.65, .7]) parts.black.push(box(THREE, .02, 1.2, .02, x, 1.1, side * .99)); }
-  return finish(THREE, mergeGeometries, parts, mats);
-}
 
 const PAINT = [
   [0xf1f1ee, 10], [0xc9ccce, 8], [0x2a2c30, 8], [0x55595e, 6], [0x1f3556, 4], [0x8a1c1f, 3], [0xb89b6a, 3], [0x3f5f4a, 2], [0xf0b81c, 0]
@@ -255,7 +158,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
   const warmNext = () => { if (warm < warmKeys.length) { try { fleet.template(warmKeys[warm++]); } catch (e) { console.warn('fleet warm-up', e); } setTimeout(warmNext, 60); } };
   setTimeout(warmNext, 1500);
 
-  const TURN_RATE = 3.8, MAX_TURN_RATE = 1.65;
+  const WB = 2.7, TURN_RATE = 3.8, MAX_TURN_RATE = 1.65;
   const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
   const range2 = range * range;
   const cand = [];
