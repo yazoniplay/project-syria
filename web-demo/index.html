@@ -443,6 +443,11 @@ function addBuildingFeature(feature){
     const center=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
     const radius=Math.max(...pts.map(p=>Math.hypot(p.x-center.x,p.z-center.z)));
     if(radius<1||radius>300)continue;
+    // Keep mapped buildings clear of the Saif al-Dimashqi monument. Overture
+    // footprints can be large enough that a centroid-only test misses overlaps;
+    // test the actual polygon against a 12 m clear zone around the monument base.
+    const sword=toLocal(33.5131962,36.2774382);
+    if(pointInPoly(sword.x,sword.z,pts)||distToPolyline(sword.x,sword.z,pts)<12)continue;
     if(siteReplaces(center.x,center.z))continue;
     const footprintKey=buildingFootprintKey(pts);
     // Suppress only the exact mapped footprint represented by a custom landmark,
