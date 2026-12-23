@@ -1108,6 +1108,36 @@ export function createFleet(THREE, mergeGeometries) {
       return (cache[key] = { key, root, spec, paintMat: root.userData.paintMat, hl: root.userData.hlMat, tl: root.userData.tlMat });
     }
 
+    const trafficCache = {};
+    // Exact Fleet Studio geometry for every traffic car. Static far-LOD copies are
+    // baked from the same full models (not proxy boxes); close cars use instantiate()
+    // below so their individual wheels and steering pivots remain animated.
+    function trafficParts(key, capacity, scene) {
+      let tpl = trafficCache[key];
+      if (!tpl) {
+        const source = template(key);
+        const root = source.root.clone(true);
+        bake(root, new Set());
+        const meshes = [];
+        root.traverse(o => {
+          if (o.isMesh && o.geometry) meshes.push({
+            geometry: o.geometry, material: o.material,
+            paint: o.material === source.paintMat
+          });
+        });
+        tpl = trafficCache[key] = { meshes, spec: source.spec };
+      }
+      return tpl.meshes.map(part => {
+        const mesh = new THREE.InstancedMesh(part.geometry, part.material, capacity);
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        if (part.paint) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+        scene.add(mesh);
+        return { mesh, paint: part.paint };
+      });
+    }
+
     const paintCache = new Map();
     function paintFor(tpl, color) {
       const k = tpl.key + color;
@@ -1133,5 +1163,5 @@ export function createFleet(THREE, mergeGeometries) {
       for (const k of Object.keys(cache)) { cache[k].hl.emissiveIntensity = on ? 2.6 : 0.5; cache[k].tl.emissiveIntensity = on ? 1.6 : 0.35; }
     }
 
-    return { SPECS, instantiate, template, recolor, setNight };
+    return { SPECS, instantiate, template, trafficParts, recolor, setNight };
 }
