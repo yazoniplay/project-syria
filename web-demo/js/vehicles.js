@@ -2,6 +2,7 @@
 // Each vehicle type is two InstancedMeshes sharing one matrix buffer: the paint
 // (tinted per instance) and the detail parts (glass, tyres, lights), so the
 // glass never picks up the body colour.
+import { createFleet } from './fleet.js';
 import { buildLane, sampleLane, offsetPolyline } from './lanes.js';
 
 function prep(THREE, g) {
@@ -174,6 +175,44 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     for (const off of roundabout.offsets) { addLane(offsetPolyline(roundabout.points, off), 'trunk', true); if (lanes.length) lanes[lanes.length - 1].keep = true; }
   }
 
+  const WEIGHTS = [['sedan', .2], ['rio', .2], ['cerato', .14], ['picanto', .14], ['tucson', .14], ['pickup', .08]];
+  const pickModel = (van, taxi) => {
+    if (van) return rand() < .5 ? 'h1' : 'porter';
+    if (taxi) return ['sedan', 'rio', 'cerato'][Math.floor(rand() * 3)];
+    let t = rand() * WEIGHTS.reduce((a, w) => a + w[1], 0);
+    for (const [k, w] of WEIGHTS) { t -= w; if (t <= 0) return k; }
+    return 'sedan';
+  };
+
+  // Where a lane ends, cars continue onto a lane that starts nearby and does not double back: that is how they turn.
+  const CELL = 14, startGrid = new Map(), cellOf = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+  const tangentAt = (lane, i) => { const a = Math.max(0, Math.min(lane.n - 2, i)); const dx = lane.xz[a * 2 + 2] - lane.xz[a * 2], dz = lane.xz[a * 2 + 3] - lane.xz[a * 2 + 1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+  for (const lane of lanes) {
+    if (lane.closed) continue;
+    const [tx, tz] = tangentAt(lane, 0); lane.t0 = [tx, tz];
+    lane.t1 = tangentAt(lane, lane.n - 2);
+    const k = cellOf(lane.xz[0], lane.xz[1]);
+    (startGrid.get(k) || startGrid.set(k, []).get(k)).push(lane);
+  }
+  function successors(lane) {
+    if (lane.next) return lane.next;
+    const ex = lane.xz[(lane.n - 1) * 2], ez = lane.xz[(lane.n - 1) * 2 + 1], [tx, tz] = lane.t1, out = [];
+    const cx = Math.floor(ex / CELL), cz = Math.floor(ez / CELL);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const c of startGrid.get((cx + a) + ',' + (cz + b)) || []) {
+      if (c === lane) continue;
+      const d = Math.hypot(c.xz[0] - ex, c.xz[1] - ez), dot = c.t0[0] * tx + c.t0[1] * tz;
+      if (d < 9 && dot > -.2) out.push({ lane: c, w: dot + 1.05 });   // prefer going straight
+    }
+    return (lane.next = out);
+  }
+  function pickNext(lane) {
+    const list = successors(lane);
+    if (!list.length) return null;
+    let t = rand() * list.reduce((a, c) => a + c.w, 0);
+    for (const c of list) { t -= c.w; if (t <= 0) return c.lane; }
+    return list[0].lane;
+  }
+
   const cars = [], parkedCars = [];
   for (const lane of lanes) {
     const count = Math.max(1, Math.floor(lane.total / lane.spacing));
@@ -188,7 +227,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       }
       const van = roll > .22 && roll < .3;
       cars.push({
-        lane, s: (phase + i * lane.spacing + (rand() - .5) * lane.spacing * .35 + lane.total) % lane.total,
+        model: pickModel(van, paint === TAXI), lane, s: (phase + i * lane.spacing + (rand() - .5) * lane.spacing * .35 + lane.total) % lane.total,
         type: van ? 1 : 0, color: new THREE.Color(van ? 0xf0f0ec : paint),
         len: van ? 1 : .94 + rand() * .14, wid: 1, hgt: van ? 1 : .96 + rand() * .1
       });
@@ -198,7 +237,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     for (let d = 5 + rand() * 6; d < lane.total - 5; d += 6.2 + rand() * 7) {
       if (rand() > .42) continue;
       const van = rand() < .08;
-      parkedCars.push({ lane, s: d, type: van ? 1 : 0, color: new THREE.Color(van ? 0xf0f0ec : (rand() < .12 ? TAXI : PAINT[Math.floor(rand() * 7)][0])), len: van ? 1 : .94 + rand() * .14, wid: 1, hgt: van ? 1 : .96 + rand() * .1, flip: lane.flip !== (rand() < .1) });
+      parkedCars.push({ model: pickModel(van, false), lane, s: d, type: van ? 1 : 0, color: new THREE.Color(van ? 0xf0f0ec : (rand() < .12 ? TAXI : PAINT[Math.floor(rand() * 7)][0])), len: van ? 1 : .94 + rand() * .14, wid: 1, hgt: van ? 1 : .96 + rand() * .1, flip: lane.flip !== (rand() < .1) });
     }
   }
   // The roundabout is the focal point, so its cars are always kept; the rest are a random sample.
@@ -206,29 +245,94 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
   const carsKept = pinned.concat(rest).slice(0, maxCars);
   const allCars = carsKept.concat(parkedCars);
 
+  // ---- near-camera cars use the full Fleet Studio models; everything further away stays instanced
+  const fleet = createFleet(THREE, mergeGeometries);
+  const heroGroup = new THREE.Group(); scene.add(heroGroup);
+  const heroPool = {}, HERO_MAX = 5, HERO_RANGE = 30, HERO_RANGE2 = HERO_RANGE * HERO_RANGE;
+  const acquire = (car, taken) => {
+    const list = heroPool[car.model] || (heroPool[car.model] = []);
+    let e = car.hero && car.hero.model === car.model && !taken.has(car.hero) ? car.hero : null;
+    if (!e) e = list.find(x => !x.busy && !taken.has(x));
+    if (!e) {
+      const inst = fleet.instantiate(car.model, '#' + car.color.getHexString());
+      heroGroup.add(inst.obj);
+      e = { inst, model: car.model, busy: false, car: null };
+      list.push(e);
+    }
+    if (e.car !== car) { fleet.recolor(e.inst, '#' + car.color.getHexString()); e.car = car; }
+    taken.add(e);
+    return e;
+  };
+  let warm = 0;
+  const warmKeys = Object.keys(fleet.SPECS);
+  const warmNext = () => { if (warm < warmKeys.length) { try { fleet.template(warmKeys[warm++]); } catch (e) { console.warn('fleet warm-up', e); } setTimeout(warmNext, 60); } };
+  setTimeout(warmNext, 1500);
+
+  const WB = 2.7, TURN_RATE = 9, wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
   const range2 = range * range;
+  const cand = [];
   function update(dt, camera) {
     const cx = camera.position.x, cz = camera.position.z;
     for (const t of types) t.n = 0;
+    cand.length = 0;
+    const damp = 1 - Math.exp(-dt * TURN_RATE), blendDecay = Math.exp(-dt * 1.6);
     for (const car of allCars) {
-      const lane = car.lane;
-      car.s += lane.speed * dt;
-      if (car.s >= lane.total) car.s -= lane.total;
-      const dx0 = lane.xz[Math.min(lane.n - 1, Math.floor(car.s / lane.step)) * 2] - cx;
-      const dz0 = lane.xz[Math.min(lane.n - 1, Math.floor(car.s / lane.step)) * 2 + 1] - cz;
-      if (dx0 * dx0 + dz0 * dz0 > range2) continue;
-      const p = sampleLane(lane, car.s);
-      const fl = car.flip ? -1 : 1;
-      const t = types[car.type], i = t.n++;
-      const a = t.paint.instanceMatrix.array, o = i * 16;
-      const sx = car.len, sy = car.hgt, sz = car.wid;
-      a[o] = p.dx * sx * fl; a[o + 1] = 0; a[o + 2] = p.dz * sx * fl; a[o + 3] = 0;
-      a[o + 4] = 0; a[o + 5] = sy; a[o + 6] = 0; a[o + 7] = 0;
-      a[o + 8] = -p.dz * sz * fl; a[o + 9] = 0; a[o + 10] = p.dx * sz * fl; a[o + 11] = 0;
-      a[o + 12] = p.x; a[o + 13] = groundY; a[o + 14] = p.z; a[o + 15] = 1;
-      const c = t.paint.instanceColor.array;
-      c[i * 3] = car.color.r; c[i * 3 + 1] = car.color.g; c[i * 3 + 2] = car.color.b;
+      let lane = car.lane;
+      const moving = lane.speed > 0;
+      if (moving) {
+        car.s += lane.speed * dt;
+        if (car.s >= lane.total) {
+          const over = car.s - lane.total;
+          const ex = lane.xz[(lane.n - 1) * 2], ez = lane.xz[(lane.n - 1) * 2 + 1];
+          const nxt = lane.closed ? null : pickNext(lane);
+          if (lane.closed) car.s = over;
+          else if (nxt) { car.bx = (car.bx || 0) + ex - nxt.xz[0]; car.bz = (car.bz || 0) + ez - nxt.xz[1]; car.lane = lane = nxt; car.s = over; }
+          else { car.s = over; car.th = undefined; car.bx = car.bz = 0; }
+        }
+        if (car.bx) { car.bx *= blendDecay; car.bz *= blendDecay; if (Math.abs(car.bx) + Math.abs(car.bz) < .01) car.bx = car.bz = 0; }
+      }
+      const i0 = Math.min(lane.n - 1, Math.floor(car.s / lane.step));
+      const dx0 = lane.xz[i0 * 2] - cx, dz0 = lane.xz[i0 * 2 + 1] - cz;
+      if (dx0 * dx0 + dz0 * dz0 > range2) { car.th = undefined; continue; }
+      // two-axle pose: rear axle on the lane, front axle one wheelbase ahead; heading follows the axle line and is eased
+      const r = sampleLane(lane, car.s); const rx = r.x, rz = r.z; let hx = r.dx, hz = r.dz, mx = rx, mz = rz;
+      if (moving) {
+        let s2 = car.s + WB; if (s2 >= lane.total) s2 = lane.closed ? s2 - lane.total : lane.total - 1e-3;
+        const f = sampleLane(lane, s2);
+        const ax = f.x - rx, az = f.z - rz, l = Math.hypot(ax, az);
+        if (l > .5) { hx = ax / l; hz = az / l; mx = (rx + f.x) / 2; mz = (rz + f.z) / 2; }
+      }
+      if (car.flip) { hx = -hx; hz = -hz; }
+      const target = Math.atan2(hz, hx);
+      let dth = 0;
+      if (car.th === undefined) car.th = target;
+      else { dth = wrapAngle(target - car.th) * damp; car.th += dth; }
+      const x = mx + (car.bx || 0), z = mz + (car.bz || 0);
+      const ddx = x - cx, ddz = z - cz, d2 = ddx * ddx + ddz * ddz;
+      const item = { car, x, z, th: car.th, dth, d2 };
+      if (d2 < HERO_RANGE2) cand.push(item); else writeInstance(item);
     }
+    // nearest cars get the detailed model
+    cand.sort((a, b) => a.d2 - b.d2);
+    const taken = new Set();
+    for (const list of Object.values(heroPool)) for (const e of list) e.busy = false;
+    for (let k = 0; k < cand.length; k++) {
+      const it = cand[k], car = it.car;
+      if (k >= HERO_MAX) { car.hero = null; writeInstance(it); continue; }
+      const e = acquire(car, taken); e.busy = true; car.hero = e;
+      const o = e.inst.obj, ds = car.lane.speed * dt;
+      o.visible = true;
+      o.position.set(it.x, groundY, it.z);
+      o.rotation.y = Math.PI / 2 - it.th;
+      if (car.lane.speed > 0 && dt > 0) {
+        const curv = -it.dth / Math.max(ds, .02);
+        const want = Math.max(-.55, Math.min(.55, Math.atan(e.inst.wheelbase * curv)));
+        e.steer = (e.steer || 0) + (want - (e.steer || 0)) * (1 - Math.exp(-dt * 10));
+        for (const w of e.inst.wheels) w.rotation.x += ds / e.inst.wheelR;
+      } else e.steer = 0;
+      for (const st of e.inst.steers) st.rotation.y = e.steer;
+    }
+    for (const list of Object.values(heroPool)) for (const e of list) if (!e.busy) { e.inst.obj.visible = false; e.car = e.car; }
     for (const t of types) {
       t.paint.count = t.detail.count = t.n;
       t.paint.instanceMatrix.needsUpdate = true;
@@ -236,9 +340,23 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     }
   }
 
+  function writeInstance(it) {
+    const car = it.car, t = types[car.type], i = t.n++;
+    const a = t.paint.instanceMatrix.array, o = i * 16;
+    const fx = Math.cos(it.th), fz = Math.sin(it.th);
+    const sx = car.len, sy = car.hgt, sz = car.wid;
+    a[o] = fx * sx; a[o + 1] = 0; a[o + 2] = fz * sx; a[o + 3] = 0;
+    a[o + 4] = 0; a[o + 5] = sy; a[o + 6] = 0; a[o + 7] = 0;
+    a[o + 8] = -fz * sz; a[o + 9] = 0; a[o + 10] = fx * sz; a[o + 11] = 0;
+    a[o + 12] = it.x; a[o + 13] = groundY; a[o + 14] = it.z; a[o + 15] = 1;
+    const c = t.paint.instanceColor.array;
+    c[i * 3] = car.color.r; c[i * 3 + 1] = car.color.g; c[i * 3 + 2] = car.color.b;
+  }
+
   function setNight(on) {
     mats.head.emissiveIntensity = on ? 2.4 : .25;
     mats.tail.emissiveIntensity = on ? 1.6 : .55;
+    fleet.setNight(on);
   }
 
   return { update, setNight, carCount: allCars.length, laneCount: lanes.length };
