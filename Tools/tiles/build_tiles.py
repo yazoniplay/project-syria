@@ -233,9 +233,22 @@ def add_dem(tiles, args, bounds):
     for lat in range(math.floor(south), math.floor(north) + 1):
         for lon in range(math.floor(west), math.floor(east) + 1):
             tag = f'N{lat:02d}_00_E{lon:03d}_00'
-            url = f'https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DEM_COG_10_{tag}_DEM/Copernicus_DEM_COG_10_{tag}_DEM.tif'
-            srcs.append(rasterio.open(url))
-    arr, tr = merge(srcs, bounds=(west - 0.01, south - 0.01, east + 0.01, north + 0.01), nodata=-32768)
+            key = f'Copernicus_DEM_COG_10_{tag}_DEM/Copernicus_DEM_COG_10_{tag}_DEM.tif'
+            candidates = [f'/vsis3/copernicus-dem-30m/{key}',
+                          f'https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/{key}',
+                          f'https://copernicus-dem-30m.s3.amazonaws.com/{key}']
+            for url in candidates:
+                try:
+                    with rasterio.Env(AWS_NO_SIGN_REQUEST='YES', AWS_REGION='eu-central-1', GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR'):
+                        srcs.append(rasterio.open(url))
+                    print('DEM tile', tag, 'from', url.split('/')[2] if url.startswith('http') else 'vsis3')
+                    break
+                except Exception as e:
+                    print('DEM candidate failed:', url, str(e)[:120], file=sys.stderr)
+            else:
+                raise SystemExit(f'No Copernicus DEM source reachable for {tag}')
+    with rasterio.Env(AWS_NO_SIGN_REQUEST='YES', AWS_REGION='eu-central-1'):
+        arr, tr = merge(srcs, bounds=(west - 0.01, south - 0.01, east + 0.01, north + 0.01), nodata=-32768)
     dem = arr[0].astype('float64')
     dem[dem <= -9999] = np.nan
     inv = ~tr
