@@ -1782,7 +1782,7 @@ jumpButton.addEventListener('pointerdown',e=>{e.preventDefault();if(flying)flyUp
 const releaseFlyUp=()=>{flyUpTouch=false;};jumpButton.addEventListener('pointerup',releaseFlyUp);jumpButton.addEventListener('pointercancel',releaseFlyUp);jumpButton.addEventListener('lostpointercapture',releaseFlyUp);
 const playerVelocity=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3();
 const playerRadius=.48,playerSpeed=7.2,sprintSpeed=12.8,flySpeed=16,gravity=21,jumpSpeed=8.2;
-function blockedAt(x,z,radius=radius){
+function blockedAt(x,z,radius=playerRadius){
  if(x<-680||x>680||z<-600||z>600)return true;
  const candidates=[];
  for(let gx=-1;gx<=1;gx++)for(let gz=-1;gz<=1;gz++){
