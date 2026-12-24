@@ -13,11 +13,11 @@ export function offsetPolyline(points, offset) {
   });
 }
 
-export function buildLane(points, { closed = false, step = LANE_STEP } = {}) {
+export function buildLane(points, { closed = false, step = LANE_STEP, minLength = 6 } = {}) {
   const cum = [0];
   for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
   const total = cum[cum.length - 1];
-  if (total < 6) return null;
+  if (total < minLength) return null;
   const n = Math.max(2, Math.ceil(total / Math.max(.2, step)) + 1);
   const xz = new Float32Array(n * 2);
   let j = 1;
