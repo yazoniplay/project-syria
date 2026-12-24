@@ -308,7 +308,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
           const chosen = options[0];
           if (chosen && chosen.d < Math.max(2.5, velocity*dt+1.2)) {
             car.lane = lane = chosen.lane; car.s = Math.max(0, chosen.d > 0 ? 0 : chosen.d);
-            car.entryLane = null; car.bx = car.bz = 0;
+            car.entryLane = null; car.stopServed = false; car.bx = car.bz = 0;
           }
         }
         if (car.lane === lane && car.s + velocity * dt >= lane.total) {
@@ -317,11 +317,11 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
           if (lane.closed) car.s = (car.s + velocity * dt) % lane.total;
           else if (lane.ringEntry) {
             const entry = lane.ringEntry; car.entryLane = lane; car.lane = lane = entry.lane;
-            car.s = (entry.s + over) % lane.total; car.bx = car.bz = 0;
+            car.s = (entry.s + over) % lane.total; car.stopServed = false; car.bx = car.bz = 0;
           } else {
             const nxt = pickNext(lane);
-            if (nxt) { car.bx = (car.bx || 0) + ex - nxt.xz[0]; car.bz = (car.bz || 0) + ez - nxt.xz[1]; car.lane = lane = nxt; car.s = over; }
-            else { car.s = over % lane.total; car.bx = car.bz = 0; }
+            if (nxt) { car.bx = (car.bx || 0) + ex - nxt.xz[0]; car.bz = (car.bz || 0) + ez - nxt.xz[1]; car.lane = lane = nxt; car.s = over; car.stopServed = false; }
+            else { car.s = over % lane.total; car.stopServed = false; car.bx = car.bz = 0; }
           }
         } else if (car.lane === lane) car.s += velocity * dt;
         if (car.bx) { car.bx *= blendDecay; car.bz *= blendDecay; if (Math.abs(car.bx) + Math.abs(car.bz) < .01) car.bx = car.bz = 0; }
