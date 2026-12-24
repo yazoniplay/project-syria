@@ -138,6 +138,35 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     return list[0].lane;
   }
 
+  // Smooth, lane-width-aware cubic connectors replace the old sideways position
+  // blending. Vehicles now physically follow a curved path through each turn.
+  const connectorCache = new WeakMap();
+  function turnConnector(from,to) {
+    let map=connectorCache.get(from);if(!map)connectorCache.set(from,map=new WeakMap());
+    let cached=map.get(to);if(cached)return cached;
+    const ax=from.xz[(from.n-1)*2],az=from.xz[(from.n-1)*2+1];
+    const bx=to.xz[0],bz=to.xz[1];
+    const gap=Math.hypot(bx-ax,bz-az);
+    if(gap<.15)return null;
+    const [atx,atz]=from.t1,[btx,btz]=to.t0;
+    const handle=Math.max(2.2,Math.min(9,gap*.48));
+    const p0={x:ax,z:az},p1={x:ax+atx*handle,z:az+atz*handle};
+    const p3={x:bx,z:bz},p2={x:bx-btx*handle,z:bz-btz*handle};
+    const points=[];
+    const steps=Math.max(8,Math.min(28,Math.ceil(gap/1.1)));
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,u=1-t;
+      points.push({x:u*u*u*p0.x+3*u*u*t*p1.x+3*u*t*t*p2.x+t*t*t*p3.x,
+                   z:u*u*u*p0.z+3*u*u*t*p1.z+3*u*t*t*p2.z+t*t*t*p3.z});
+    }
+    const connector=buildLane(points);
+    if(!connector)return null;
+    connector.speed=Math.min(from.speed,to.speed);
+    connector.spacing=Math.max(from.spacing,to.spacing);
+    connector.connector=true;connector.targetLane=to;
+    map.set(to,connector);return connector;
+  }
+
   // Controls are anchored to actual junction geometry, not scattered at arbitrary
   // road endpoints. Every roundabout approach gets a yield sign and a crossing;
   // mapped multi-arm intersections get controls on each incoming approach.
@@ -360,13 +389,19 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
           else if (lane.ringEntry) {
             const entry = lane.ringEntry; car.entryLane = lane; car.lane = lane = entry.lane;
             car.s = (entry.s + over) % lane.total; car.stopServed = false; car.bx = car.bz = 0;
+          } else if (lane.connector) {
+            const nxt=lane.targetLane;
+            car.lane=lane=nxt;car.s=over;car.stopServed=false;
           } else {
             const nxt = pickNext(lane);
-            if (nxt) { car.bx = (car.bx || 0) + ex - nxt.xz[0]; car.bz = (car.bz || 0) + ez - nxt.xz[1]; car.lane = lane = nxt; car.s = over; car.stopServed = false; }
-            else { car.s = over % lane.total; car.stopServed = false; car.bx = car.bz = 0; }
+            const curve=nxt&&turnConnector(lane,nxt);
+            if (curve) { car.lane=lane=curve;car.s=over;car.stopServed=false; }
+            else if(nxt){car.lane=lane=nxt;car.s=over;car.stopServed=false;}
+            else { car.s = over % lane.total; car.stopServed = false; }
           }
         } else if (car.lane === lane) car.s += velocity * dt;
-        if (car.bx) { car.bx *= blendDecay; car.bz *= blendDecay; if (Math.abs(car.bx) + Math.abs(car.bz) < .01) car.bx = car.bz = 0; }
+        // Connector geometry carries the complete turn; no lateral teleport or
+        // exponential snap-back is applied to the vehicle position.
       }
       const i0 = Math.min(lane.n - 1, Math.floor(car.s / lane.step));
       const dx0 = lane.xz[i0 * 2] - cx, dz0 = lane.xz[i0 * 2 + 1] - cz;
@@ -392,7 +427,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
         car.th = wrapAngle(car.th + dth);
       }
       if (dx0 * dx0 + dz0 * dz0 > range2) continue;
-      const x = mx + (car.bx || 0), z = mz + (car.bz || 0);
+      const x = mx, z = mz;
       const ddx = x - cx, ddz = z - cz, d2 = ddx * ddx + ddz * ddz;
       const item = { car, x, z, th: car.th, dth, d2 };
       if (d2 < HERO_RANGE2) cand.push(item); else writeInstance(item);
