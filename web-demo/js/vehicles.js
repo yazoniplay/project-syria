@@ -236,12 +236,13 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     // of occupying the same coordinates. The circular distance also works on the ring.
     const occupied = new Map();
     for (const car of allCars) {
-      if (car.lane.speed <= 0) continue;
+      if (car.hidden || car.lane.speed <= 0) continue;
       let list = occupied.get(car.lane); if (!list) occupied.set(car.lane, list = []);
       list.push(car);
     }
     for (const list of occupied.values()) list.sort((a,b) => a.s-b.s);
     for (const car of allCars) {
+      if (car.hidden) continue;
       let lane = car.lane;
       const moving = lane.speed > 0;
       let velocity = lane.speed;
@@ -359,7 +360,46 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     }
   }
 
+
+  function findNearbyParked(x,z,radius=6.2) {
+    let best=null,bestD=radius;
+    for(const car of parkedCars){if(car.hidden)continue;const p=sampleLane(car.lane,car.s);const d=Math.hypot(p.x-x,p.z-z);if(d<bestD){bestD=d;best={x:p.x,z:p.z,d,model:car.model};}}
+    return best;
+  }
+  function enterNearestParked(x,z,radius=6.2) {
+    let best=null,bestD=radius;
+    for(const car of parkedCars){if(car.hidden)continue;const p=sampleLane(car.lane,car.s);const d=Math.hypot(p.x-x,p.z-z);if(d<bestD){bestD=d;best={car,p};}}
+    if(!best)return null;
+    const car=best.car;car.hidden=true;
+    const inst=fleet.instantiate(car.model,'#'+car.color.getHexString());
+    const obj=inst.obj;heroGroup.add(obj);obj.position.set(best.p.x,groundY,best.p.z);
+    const heading=car.flip?Math.atan2(-best.p.dz,-best.p.dx):Math.atan2(best.p.dz,best.p.dx);
+    obj.rotation.y=Math.PI/2-heading;
+    const doors=[];obj.traverse(o=>{if(/Door_(FL|FR)_Pivot$/.test(o.name))doors.push(o);});
+    const driverDoor=doors.find(o=>o.name==='Door_FL_Pivot')||doors[0];
+    const vehicle={car,inst,obj,doors,driverDoor,heading,speed:0,steer:0,x:best.p.x,z:best.p.z,width:inst.spec.W||1.9,length:inst.spec.L||4.5};
+    vehicle.setDoor=open=>{for(const door of doors){const side=door.name.includes('_FL_')||door.name.includes('_RL_')?1:-1;door.userData.target=open?(side>0?-1.15:1.15):0;}};
+    return vehicle;
+  }
+  function updateDrivenVehicle(v,dt,{throttle=0,steering=0,blocked=()=>false}={}) {
+    if(!v)return;
+    const accel=throttle>=0?13:18;
+    if(Math.abs(throttle)>.03)v.speed+=throttle*accel*dt;else v.speed*=Math.exp(-1.25*dt);
+    v.speed=THREE.MathUtils.clamp(v.speed,-9,31);
+    const targetSteer=steering*Math.min(1,Math.abs(v.speed)/3);
+    v.steer+=(targetSteer-v.steer)*(1-Math.exp(-dt*7));
+    v.heading+=v.steer*(v.speed/Math.max(1.7,v.length*.48))*dt;
+    const nx=v.x-Math.sin(v.heading)*v.speed*dt,nz=v.z-Math.cos(v.heading)*v.speed*dt;
+    if(!blocked(nx,nz,v.width*.72)){v.x=nx;v.z=nz;}else v.speed=0;
+    v.obj.position.set(v.x,groundY,v.z);v.obj.rotation.y=Math.PI/2-v.heading;
+    const ds=Math.abs(v.speed)*dt;
+    for(const w of v.inst.wheels)w.rotation.x+=ds/v.inst.wheelR*(v.speed<0?-1:1);
+    for(const st of v.inst.steers)st.rotation.y=-v.steer*.48;
+    for(const door of v.doors){const target=door.userData.target||0;door.rotation.y+=(target-door.rotation.y)*(1-Math.exp(-dt*7));}
+  }
+  function releaseDrivenVehicle(v){if(!v)return;v.setDoor(false);return{x:v.x,z:v.z,heading:v.heading};}
+
   function setNight(on) { fleet.setNight(on); }
 
-  return { update, setNight, carCount: allCars.length, laneCount: lanes.length };
+  return { update, setNight, findNearbyParked, enterNearestParked, updateDrivenVehicle, releaseDrivenVehicle, carCount: allCars.length, laneCount: lanes.length };
 }
