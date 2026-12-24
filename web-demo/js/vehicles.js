@@ -389,7 +389,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     const targetSteer=steering*Math.min(1,Math.abs(v.speed)/3);
     v.steer+=(targetSteer-v.steer)*(1-Math.exp(-dt*7));
     v.heading+=v.steer*(v.speed/Math.max(1.7,v.length*.48))*dt;
-    const nx=v.x-Math.sin(v.heading)*v.speed*dt,nz=v.z-Math.cos(v.heading)*v.speed*dt;
+    const nx=v.x+Math.cos(v.heading)*v.speed*dt,nz=v.z+Math.sin(v.heading)*v.speed*dt;
     if(!blocked(nx,nz,v.width*.72)){v.x=nx;v.z=nz;}else v.speed=0;
     v.obj.position.set(v.x,groundY,v.z);v.obj.rotation.y=Math.PI/2-v.heading;
     const ds=Math.abs(v.speed)*dt;
