@@ -1571,7 +1571,7 @@ function buildLifeAndProps(){
   // Traffic: every drivable road, plus the four-lane roundabout circulating counter-clockwise.
   const roundabout=roundaboutRing?{points:roundaboutRing,offsets:[-4.725,-1.575,1.575,4.725]}:null;
   const roads=allRoadLines.filter(r=>r.oneway!=='roundabout');
-  traffic=createTraffic(THREE,mergeGeometries,scene,{roads,roundabout,rand:rng,groundY:.05,maxCars:950});
+  traffic=createTraffic(THREE,mergeGeometries,scene,{roads,roundabout,rand:rng,groundY:.05,maxCars:700});
   const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
   people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,groundY:.03});
   // Syrian flag on a tall pole in open ground near the square.
