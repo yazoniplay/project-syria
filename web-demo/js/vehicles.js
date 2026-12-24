@@ -29,7 +29,7 @@ function nextAppearance(THREE) {
 }
 
 const SPEED = { motorway: 17, motorway_link: 11, trunk: 14, trunk_link: 10, primary: 12, primary_link: 9, secondary: 10, secondary_link: 8, tertiary: 8.5, tertiary_link: 7, residential: 6.5, unclassified: 6.5 };
-const SPACING = { motorway: 15, trunk: 14, primary: 14, secondary: 18, tertiary: 22, residential: 38, unclassified: 38 };
+const SPACING = { motorway: 20, trunk: 19, primary: 20, secondary: 25, tertiary: 30, residential: 48, unclassified: 48 };
 
 export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout, rand, groundY = .05, maxCars = 1500, range = 420 }) {
   const fleet = createFleet(THREE, mergeGeometries);
@@ -45,7 +45,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     const lane = buildLane(points, { closed });
     if (!lane) return;
     lane.speed = (SPEED[kind] || 7) * (.88 + rand() * .24);
-    lane.spacing = (SPACING[kind.replace('_link', '')] || 60) * (kind.endsWith('_link') ? 1.4 : 1);
+    lane.spacing = (SPACING[kind.replace('_link', '')] || 60) * (kind.endsWith('_link') ? 1.5 : 1.18);
     lane.dir = dir;
     lanes.push(lane);
   };
@@ -81,11 +81,35 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     }
   }
   if (roundabout) {
-    // Right-hand traffic circulates counter-clockwise on the map.
+    // Each circulating lane is a continuous loop. Road approaches are explicitly
+    // attached to the nearest point on the ring, and exits branch back onto real lanes.
     for (const off of roundabout.offsets) { addLane(offsetPolyline(roundabout.points, off), 'trunk', true); if (lanes.length) lanes[lanes.length - 1].keep = true; }
   }
 
-  // Where a lane ends, cars continue onto a lane that starts nearby and does not double back: that is how they turn.
+  const ringLanes = lanes.filter(l => l.keep);
+  const nearestOnLane = (lane, point) => {
+    let best = Infinity, bestS = 0;
+    for (let i = 0; i < lane.n; i++) {
+      const dx = lane.xz[i * 2] - point.x, dz = lane.xz[i * 2 + 1] - point.z, d2 = dx * dx + dz * dz;
+      if (d2 < best) { best = d2; bestS = i * lane.step; }
+    }
+    return { d: Math.sqrt(best), s: bestS };
+  };
+  // Match each incoming road end and outgoing road start to the closest circulating
+  // lane. This prevents cars from reaching the circle and snapping back to the road start.
+  if (ringLanes.length) {
+    for (const lane of lanes) {
+      if (lane.keep) continue;
+      const end = { x: lane.xz[(lane.n - 1) * 2], z: lane.xz[(lane.n - 1) * 2 + 1] };
+      const entry = ringLanes.map(r => ({ lane: r, ...nearestOnLane(r, end) })).sort((a,b) => a.d-b.d)[0];
+      if (entry && entry.d < 27) lane.ringEntry = { lane: entry.lane, s: entry.s };
+      const start = { x: lane.xz[0], z: lane.xz[1] };
+      const exit = ringLanes.map(r => ({ lane: r, ...nearestOnLane(r, start) })).sort((a,b) => a.d-b.d)[0];
+      if (exit && exit.d < 27) (exit.lane.exits || (exit.lane.exits = [])).push({ lane, s: exit.s });
+    }
+  }
+
+  // Where a lane ends, cars continue onto a lane that starts nearby and does not double back.
   const CELL = 14, startGrid = new Map(), cellOf = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
   const tangentAt = (lane, i) => { const a = Math.max(0, Math.min(lane.n - 2, i)); const dx = lane.xz[a * 2 + 2] - lane.xz[a * 2], dz = lane.xz[a * 2 + 3] - lane.xz[a * 2 + 1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
   for (const lane of lanes) {
@@ -116,7 +140,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
 
   const cars = [], parkedCars = [];
   for (const lane of lanes) {
-    const count = Math.max(1, Math.floor(lane.total / lane.spacing));
+    const count = Math.floor(lane.total / lane.spacing);
     const phase = rand() * lane.spacing;
     for (let i = 0; i < count; i++) {
       const appearance = nextAppearance(THREE);
@@ -129,8 +153,8 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     }
   }
   for (const lane of parkedLanes) {
-    for (let d = 5 + rand() * 6; d < lane.total - 5; d += 6.2 + rand() * 7) {
-      if (rand() > .42) continue;
+    for (let d = 7 + rand() * 7; d < lane.total - 7; d += 10 + rand() * 9) {
+      if (rand() > .24) continue;
       const appearance = nextAppearance(THREE);
       parkedCars.push({
         model: appearance.model, lane, s: d,
@@ -179,19 +203,53 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     for (const t of Object.values(types)) t.n = 0;
     cand.length = 0;
     const blendDecay = Math.exp(-dt * 1.6);
+    // Per-lane headway control: cars brake before reaching the vehicle ahead instead
+    // of occupying the same coordinates. The circular distance also works on the ring.
+    const occupied = new Map();
+    for (const car of allCars) {
+      if (car.lane.speed <= 0) continue;
+      let list = occupied.get(car.lane); if (!list) occupied.set(car.lane, list = []);
+      list.push(car);
+    }
+    for (const list of occupied.values()) list.sort((a,b) => a.s-b.s);
     for (const car of allCars) {
       let lane = car.lane;
       const moving = lane.speed > 0;
+      let velocity = lane.speed;
       if (moving) {
-        car.s += lane.speed * dt;
-        if (car.s >= lane.total) {
-          const over = car.s - lane.total;
-          const ex = lane.xz[(lane.n - 1) * 2], ez = lane.xz[(lane.n - 1) * 2 + 1];
-          const nxt = lane.closed ? null : pickNext(lane);
-          if (lane.closed) car.s = over;
-          else if (nxt) { car.bx = (car.bx || 0) + ex - nxt.xz[0]; car.bz = (car.bz || 0) + ez - nxt.xz[1]; car.lane = lane = nxt; car.s = over; }
-          else { car.s = over; car.bx = car.bz = 0; }
+        const list = occupied.get(lane) || [];
+        const at = list.indexOf(car);
+        if (list.length > 1 && at >= 0) {
+          const ahead = list[(at + 1) % list.length];
+          let gap = ahead.s - car.s; if (gap <= 0) gap += lane.total;
+          const safeGap = car.length || 8.5;
+          if (gap < safeGap + 3) velocity = Math.min(velocity, Math.max(0, (gap-safeGap) * 1.05));
         }
+        // Ring exits are real route choices. Leave at the first available exit ahead,
+        // never teleport back to the road's beginning.
+        if (lane.keep && lane.exits && lane.exits.length) {
+          const options = lane.exits.filter(e => e.lane !== car.entryLane).map(e => {
+            let d = e.s - car.s; if (d <= 0) d += lane.total; return { ...e, d };
+          }).sort((a,b) => a.d-b.d);
+          const chosen = options[0];
+          if (chosen && chosen.d < Math.max(2.5, velocity*dt+1.2)) {
+            car.lane = lane = chosen.lane; car.s = Math.max(0, chosen.d > 0 ? 0 : chosen.d);
+            car.entryLane = null; car.bx = car.bz = 0;
+          }
+        }
+        if (car.lane === lane && car.s + velocity * dt >= lane.total) {
+          const over = car.s + velocity * dt - lane.total;
+          const ex = lane.xz[(lane.n - 1) * 2], ez = lane.xz[(lane.n - 1) * 2 + 1];
+          if (lane.closed) car.s = (car.s + velocity * dt) % lane.total;
+          else if (lane.ringEntry) {
+            const entry = lane.ringEntry; car.entryLane = lane; car.lane = lane = entry.lane;
+            car.s = (entry.s + over) % lane.total; car.bx = car.bz = 0;
+          } else {
+            const nxt = pickNext(lane);
+            if (nxt) { car.bx = (car.bx || 0) + ex - nxt.xz[0]; car.bz = (car.bz || 0) + ez - nxt.xz[1]; car.lane = lane = nxt; car.s = over; }
+            else { car.s = over % lane.total; car.bx = car.bz = 0; }
+          }
+        } else if (car.lane === lane) car.s += velocity * dt;
         if (car.bx) { car.bx *= blendDecay; car.bz *= blendDecay; if (Math.abs(car.bx) + Math.abs(car.bz) < .01) car.bx = car.bz = 0; }
       }
       const i0 = Math.min(lane.n - 1, Math.floor(car.s / lane.step));
