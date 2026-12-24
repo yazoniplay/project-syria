@@ -148,7 +148,12 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
   const signalRed = new THREE.MeshStandardMaterial({ color: 0x501114, emissive: 0x260000 });
   const signalAmber = new THREE.MeshStandardMaterial({ color: 0x59400c, emissive: 0x241400 });
   const signalGreen = new THREE.MeshStandardMaterial({ color: 0x124c2b, emissive: 0x001d08 });
+  const signalOff = new THREE.MeshStandardMaterial({ color: 0x171b1e, emissive: 0x050505 });
   const signalLamps = [];
+  const stopCanvas = document.createElement('canvas'); stopCanvas.width=256; stopCanvas.height=256;
+  const stopCtx = stopCanvas.getContext('2d'); stopCtx.fillStyle='#ffffff'; stopCtx.font='900 72px Arial'; stopCtx.textAlign='center'; stopCtx.textBaseline='middle'; stopCtx.fillText('STOP',128,128);
+  const stopTexture = new THREE.CanvasTexture(stopCanvas); stopTexture.colorSpace=THREE.SRGBColorSpace;
+  const stopFaceMat = new THREE.MeshBasicMaterial({ map: stopTexture, transparent: true, side: THREE.DoubleSide });
   const endpointList = lanes.filter(l => !l.keep).map(l => ({
     lane: l, x: l.xz[(l.n - 1) * 2], z: l.xz[(l.n - 1) * 2 + 1]
   }));
@@ -181,8 +186,8 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       const plate = new THREE.Mesh(new THREE.CylinderGeometry(.62,.62,.13,8), stopMat);
       plate.rotation.x = Math.PI/2; plate.rotation.z = Math.PI/8;
       plate.position.set(sx,3.0,sz); scene.add(plate);
-      const lettering = new THREE.Mesh(new THREE.BoxGeometry(.42,.055,.025),signWhite);
-      lettering.position.set(sx,3.0,sz+.075); scene.add(lettering);
+      const lettering = new THREE.Mesh(new THREE.PlaneGeometry(.92,.72),stopFaceMat);
+      lettering.position.set(sx,3.0,sz+.085); scene.add(lettering);
     }
     // Zebra crossing immediately before the stop line.
     const cross = sampleLane(lane, Math.max(0,lane.total-15));
@@ -373,9 +378,9 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     for (const list of Object.values(heroPool)) for (const e of list) if (!e.busy) { e.inst.obj.visible = false; e.car = e.car; }
     for (const item of signalLamps) {
       const phase = (trafficTime + item.lane.control.phase) % 18;
-      const active = phase < 9 ? 2 : 0;
+      const active = phase < 7.5 ? 2 : phase < 9 ? 1 : phase < 16.5 ? 0 : 1;
       item.bulbs.forEach((bulb,i) => {
-        bulb.material = i === active ? [signalRed,signalAmber,signalGreen][i] : [signalRed,signalAmber,signalGreen][i];
+        bulb.material = i === active ? [signalRed,signalAmber,signalGreen][i] : signalOff;
         bulb.scale.setScalar(i === active ? 1.12 : .78);
       });
     }
