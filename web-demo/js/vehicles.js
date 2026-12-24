@@ -161,7 +161,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     for(let i=0;i<8;i++){
       const stripe=new THREE.Mesh(new THREE.BoxGeometry(.38,.045,width),signWhite);
       stripe.position.set(x+tx*(i-3.5)*.62,.105,z+tz*(i-3.5)*.62);
-      stripe.rotation.y=yaw+Math.PI/2;scene.add(stripe);
+      stripe.rotation.y=yaw;scene.add(stripe);
     }
   };
   const addStopSign = (x,z,tx,tz,label='STOP') => {
