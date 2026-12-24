@@ -295,7 +295,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
         }
         if (list.length > 1 && at >= 0) {
           const ahead = list[(at + 1) % list.length];
-          let gap = ahead.s - car.s; if (gap <= 0) gap += lane.total;
+          let gap = ahead.s - car.s; if (gap < -0.001) gap += lane.total;
           const safeGap = car.length || 8.5;
           if (gap < safeGap + 3) velocity = Math.min(velocity, Math.max(0, (gap-safeGap) * 1.05));
         }
