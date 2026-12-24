@@ -138,67 +138,104 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     return list[0].lane;
   }
 
-  // Road controls are placed only where several mapped lane ends meet.
-  // Major approaches receive timed traffic lights; smaller approaches get stop signs.
+  // Controls are anchored to actual junction geometry, not scattered at arbitrary
+  // road endpoints. Every roundabout approach gets a yield sign and a crossing;
+  // mapped multi-arm intersections get controls on each incoming approach.
   let trafficTime = 0;
-  const signalMeshes = [];
+  const signalLamps = [];
   const stopMat = new THREE.MeshStandardMaterial({ color: 0xc9222a, roughness: .68 });
   const signWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8 });
   const signalHousing = new THREE.MeshStandardMaterial({ color: 0x20272b, roughness: .62, metalness: .25 });
-  const signalRed = new THREE.MeshStandardMaterial({ color: 0x501114, emissive: 0x260000 });
-  const signalAmber = new THREE.MeshStandardMaterial({ color: 0x59400c, emissive: 0x241400 });
-  const signalGreen = new THREE.MeshStandardMaterial({ color: 0x124c2b, emissive: 0x001d08 });
+  const signalRed = new THREE.MeshStandardMaterial({ color: 0xe3262e, emissive: 0x6d080b });
+  const signalAmber = new THREE.MeshStandardMaterial({ color: 0xffb21c, emissive: 0x684000 });
+  const signalGreen = new THREE.MeshStandardMaterial({ color: 0x20c568, emissive: 0x07552a });
   const signalOff = new THREE.MeshStandardMaterial({ color: 0x171b1e, emissive: 0x050505 });
-  const signalLamps = [];
   const stopCanvas = document.createElement('canvas'); stopCanvas.width=256; stopCanvas.height=256;
   const stopCtx = stopCanvas.getContext('2d'); stopCtx.fillStyle='#ffffff'; stopCtx.font='900 72px Arial'; stopCtx.textAlign='center'; stopCtx.textBaseline='middle'; stopCtx.fillText('STOP',128,128);
   const stopTexture = new THREE.CanvasTexture(stopCanvas); stopTexture.colorSpace=THREE.SRGBColorSpace;
-  const stopFaceMat = new THREE.MeshBasicMaterial({ map: stopTexture, transparent: true, side: THREE.DoubleSide });
-  const endpointList = lanes.filter(l => !l.keep).map(l => ({
-    lane: l, x: l.xz[(l.n - 1) * 2], z: l.xz[(l.n - 1) * 2 + 1]
-  }));
-  const builtControls = new Set();
-  for (const end of endpointList) {
-    const nearby = endpointList.filter(other => other !== end && Math.hypot(other.x-end.x, other.z-end.z) < 14);
-    if (nearby.length < 2 || builtControls.has(end.lane)) continue;
-    const lane = end.lane;
-    // Do not put stop controls on the roundabout entries themselves.
-    if (lane.ringEntry) continue;
-    const major = lane.speed >= 9.5;
-    lane.control = { type: major ? 'signal' : 'stop', phase: major ? (Math.abs(lane.t1[0]) > Math.abs(lane.t1[1]) ? 0 : 9) : 0 };
-    builtControls.add(lane);
-    const p = sampleLane(lane, Math.max(0, lane.total - 12));
-    const side = { x: -lane.t1[1], z: lane.t1[0] };
-    const sx = p.x + side.x * 4.2, sz = p.z + side.z * 4.2;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.075,.095,3.2,7), signalHousing);
-    pole.position.set(sx,1.6,sz); scene.add(pole);
-    if (major) {
-      const head = new THREE.Mesh(new THREE.BoxGeometry(.48,1.28,.42), signalHousing);
-      head.position.set(sx,3.55,sz); scene.add(head);
-      const bulbs = [];
-      for (let i=0;i<3;i++) {
-        const mat = [signalRed,signalAmber,signalGreen][i];
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(.145,10,8),mat);
-        bulb.position.set(sx,3.96-i*.4,sz+.225); scene.add(bulb); bulbs.push(bulb);
-      }
-      signalLamps.push({ lane, bulbs });
-    } else {
-      const plate = new THREE.Mesh(new THREE.CylinderGeometry(.62,.62,.13,8), stopMat);
-      plate.rotation.x = Math.PI/2; plate.rotation.z = Math.PI/8;
-      plate.position.set(sx,3.0,sz); scene.add(plate);
-      const lettering = new THREE.Mesh(new THREE.PlaneGeometry(.92,.72),stopFaceMat);
-      lettering.position.set(sx,3.0,sz+.085); scene.add(lettering);
+  const stopFaceMat = new THREE.MeshBasicMaterial({ map: stopTexture, transparent:true, side:THREE.DoubleSide });
+  const addPole = (x,z,height=3.1) => { const p=new THREE.Mesh(new THREE.CylinderGeometry(.075,.095,height,7),signalHousing);p.position.set(x,height/2,z);scene.add(p);return p; };
+  const addCrossing = (x,z,tx,tz,width=8) => {
+    // tx/tz is the direction of travel; stripes run across the carriageway.
+    const yaw=Math.atan2(-tz,tx);
+    for(let i=0;i<8;i++){
+      const stripe=new THREE.Mesh(new THREE.BoxGeometry(.38,.045,width),signWhite);
+      stripe.position.set(x+tx*(i-3.5)*.62,.105,z+tz*(i-3.5)*.62);
+      stripe.rotation.y=yaw+Math.PI/2;scene.add(stripe);
     }
-    // Zebra crossing immediately before the stop line.
-    const cross = sampleLane(lane, Math.max(0,lane.total-15));
-    const yaw = Math.atan2(-lane.t1[1],lane.t1[0]) + Math.PI/2;
-    for (let stripe=0;stripe<7;stripe++) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(.34,.035,7.2),signWhite);
-      mesh.position.set(cross.x+lane.t1[0]*(stripe-3)*.72,.085,cross.z+lane.t1[1]*(stripe-3)*.72);
-      mesh.rotation.y=yaw; scene.add(mesh);
-    }
+  };
+  const addStopSign = (x,z,tx,tz,label='STOP') => {
+    const sideX=-tz,sideZ=tx,sx=x+sideX*4.3,sz=z+sideZ*4.3;
+    addPole(sx,sz,2.7);
+    const plate=new THREE.Mesh(new THREE.CylinderGeometry(.57,.57,.12,8),stopMat);
+    plate.rotation.x=Math.PI/2;plate.rotation.z=Math.PI/8;plate.position.set(sx,2.7,sz);scene.add(plate);
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(.86,.64),stopFaceMat);
+    face.position.set(sx,2.7,sz+.075);scene.add(face);
+  };
+  const addYieldSign = (x,z,tx,tz) => {
+    const sideX=-tz,sideZ=tx,sx=x+sideX*4.1,sz=z+sideZ*4.1;
+    addPole(sx,sz,2.65);
+    const tri=new THREE.Mesh(new THREE.ConeGeometry(.67,.78,3),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.65}));
+    tri.rotation.set(Math.PI/2,0,Math.PI);tri.position.set(sx,2.75,sz+.04);scene.add(tri);
+    const redBorder=new THREE.Mesh(new THREE.ConeGeometry(.75,.86,3),stopMat);
+    redBorder.rotation.copy(tri.rotation);redBorder.position.set(sx,2.75,sz);scene.add(redBorder);
+  };
+  const addSignal = (x,z,tx,tz,lane) => {
+    const sideX=-tz,sideZ=tx,sx=x+sideX*4.8,sz=z+sideZ*4.8;
+    addPole(sx,sz,3.2);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(.5,1.3,.42),signalHousing);
+    head.position.set(sx,3.55,sz);scene.add(head);
+    const bulbs=[];
+    for(let i=0;i<3;i++){const bulb=new THREE.Mesh(new THREE.SphereGeometry(.15,10,8),signalOff);bulb.position.set(sx,3.96-i*.4,sz+.225);scene.add(bulb);bulbs.push(bulb);}
+    signalLamps.push({lane,bulbs});
+  };
+
+  // Roundabout entries are the actual lane ends already matched to the ring.
+  // Place yield signs and zebra crossings immediately before the give-way line.
+  const ringApproaches = lanes.filter(l=>!l.keep&&l.ringEntry);
+  for(const lane of ringApproaches){
+    const p=sampleLane(lane,Math.max(0,lane.total-3));
+    const cross=sampleLane(lane,Math.max(0,lane.total-12));
+    addYieldSign(p.x,p.z,lane.t1[0],lane.t1[1]);
+    addCrossing(cross.x,cross.z,lane.t1[0],lane.t1[1],7.5);
+    lane.control={type:'yield',phase:0};
   }
 
+  // Build junction clusters from mapped road endpoints. A junction is only accepted
+  // when three or more independent approaches meet within the same small area.
+  const ends=[];
+  for(const lane of lanes){
+    if(lane.keep||lane.ringEntry)continue;
+    ends.push({lane,x:lane.xz[0],z:lane.xz[1],incoming:false});
+    ends.push({lane,x:lane.xz[(lane.n-1)*2],z:lane.xz[(lane.n-1)*2+1],incoming:true});
+  }
+  const clusters=[];
+  for(const e of ends){
+    let c=clusters.find(q=>Math.hypot(q.x-e.x,q.z-e.z)<7);
+    if(!c){c={x:e.x,z:e.z,ends:[]};clusters.push(c);}
+    c.ends.push(e);c.x+=(e.x-c.x)/(c.ends.length);c.z+=(e.z-c.z)/(c.ends.length);
+  }
+  for(const c of clusters){
+    const approaches=c.ends.filter(e=>e.incoming);
+    const distinct=new Set(c.ends.map(e=>e.lane));
+    if(distinct.size<3||approaches.length<2)continue;
+    // Avoid duplicating a control if multiple lane offsets belong to the same road arm.
+    const arms=[];
+    for(const e of approaches){
+      const t=e.lane.t1,angle=Math.atan2(t[1],t[0]);
+      if(arms.some(a=>Math.abs(Math.atan2(Math.sin(a.angle-angle),Math.cos(a.angle-angle)))<.24))continue;
+      arms.push({lane:e.lane,angle});
+    }
+    const major=arms.length>=3&&arms.some(a=>a.lane.speed>=10);
+    for(const arm of arms){
+      const lane=arm.lane;
+      const p=sampleLane(lane,Math.max(0,lane.total-8));
+      const cross=sampleLane(lane,Math.max(0,lane.total-14));
+      if(major){lane.control={type:'signal',phase:Math.abs(lane.t1[0])>Math.abs(lane.t1[1])?0:9};addSignal(p.x,p.z,lane.t1[0],lane.t1[1],lane);}
+      else{lane.control={type:'stop',phase:0};addStopSign(p.x,p.z,lane.t1[0],lane.t1[1]);}
+      addCrossing(cross.x,cross.z,lane.t1[0],lane.t1[1],Math.max(6,Math.min(11,lane.roadWidth||8)));
+    }
+  }
   const cars = [], parkedCars = [];
   for (const lane of lanes) {
     const count = Math.floor(lane.total / lane.spacing);
@@ -287,6 +324,11 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
             const phase = (trafficTime + lane.control.phase) % 18;
             const red = phase >= 9;
             if (red && remaining < 13) velocity = Math.min(velocity, Math.max(0,(remaining-5)*1.25));
+          } else if (lane.control.type === 'yield') {
+            // Yield at the roundabout entry when circulating traffic is close.
+            const ring=lane.ringEntry?.lane;
+            const busy=ring&&allCars.some(other=>other!==car&&other.lane===ring&&Math.abs(other.s-lane.ringEntry.s)<22);
+            if(busy&&remaining<15)velocity=Math.min(velocity,Math.max(0,(remaining-5)*1.15));
           } else {
             if (remaining < 8 && !car.stopServed) { car.stopServed = true; car.stopUntil = trafficTime + 1.45; }
             if (car.stopServed && trafficTime < car.stopUntil) velocity = 0;
