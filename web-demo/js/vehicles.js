@@ -138,6 +138,62 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     return list[0].lane;
   }
 
+  // Road controls are placed only where several mapped lane ends meet.
+  // Major approaches receive timed traffic lights; smaller approaches get stop signs.
+  let trafficTime = 0;
+  const signalMeshes = [];
+  const stopMat = new THREE.MeshStandardMaterial({ color: 0xc9222a, roughness: .68 });
+  const signWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8 });
+  const signalHousing = new THREE.MeshStandardMaterial({ color: 0x20272b, roughness: .62, metalness: .25 });
+  const signalRed = new THREE.MeshStandardMaterial({ color: 0x501114, emissive: 0x260000 });
+  const signalAmber = new THREE.MeshStandardMaterial({ color: 0x59400c, emissive: 0x241400 });
+  const signalGreen = new THREE.MeshStandardMaterial({ color: 0x124c2b, emissive: 0x001d08 });
+  const signalLamps = [];
+  const endpointList = lanes.filter(l => !l.keep).map(l => ({
+    lane: l, x: l.xz[(l.n - 1) * 2], z: l.xz[(l.n - 1) * 2 + 1]
+  }));
+  const builtControls = new Set();
+  for (const end of endpointList) {
+    const nearby = endpointList.filter(other => other !== end && Math.hypot(other.x-end.x, other.z-end.z) < 14);
+    if (nearby.length < 2 || builtControls.has(end.lane)) continue;
+    const lane = end.lane;
+    // Do not put stop controls on the roundabout entries themselves.
+    if (lane.ringEntry) continue;
+    const major = lane.speed >= 9.5;
+    lane.control = { type: major ? 'signal' : 'stop', phase: major ? (Math.abs(lane.t1[0]) > Math.abs(lane.t1[1]) ? 0 : 9) : 0 };
+    builtControls.add(lane);
+    const p = sampleLane(lane, Math.max(0, lane.total - 12));
+    const side = { x: -lane.t1[1], z: lane.t1[0] };
+    const sx = p.x + side.x * 4.2, sz = p.z + side.z * 4.2;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.075,.095,3.2,7), signalHousing);
+    pole.position.set(sx,1.6,sz); scene.add(pole);
+    if (major) {
+      const head = new THREE.Mesh(new THREE.BoxGeometry(.48,1.28,.42), signalHousing);
+      head.position.set(sx,3.55,sz); scene.add(head);
+      const bulbs = [];
+      for (let i=0;i<3;i++) {
+        const mat = [signalRed,signalAmber,signalGreen][i];
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(.145,10,8),mat);
+        bulb.position.set(sx,3.96-i*.4,sz+.225); scene.add(bulb); bulbs.push(bulb);
+      }
+      signalLamps.push({ lane, bulbs });
+    } else {
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(.62,.62,.13,8), stopMat);
+      plate.rotation.x = Math.PI/2; plate.rotation.z = Math.PI/8;
+      plate.position.set(sx,3.0,sz); scene.add(plate);
+      const lettering = new THREE.Mesh(new THREE.BoxGeometry(.42,.055,.025),signWhite);
+      lettering.position.set(sx,3.0,sz+.075); scene.add(lettering);
+    }
+    // Zebra crossing immediately before the stop line.
+    const cross = sampleLane(lane, Math.max(0,lane.total-15));
+    const yaw = Math.atan2(-lane.t1[1],lane.t1[0]) + Math.PI/2;
+    for (let stripe=0;stripe<7;stripe++) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(.34,.035,7.2),signWhite);
+      mesh.position.set(cross.x+lane.t1[0]*(stripe-3)*.72,.085,cross.z+lane.t1[1]*(stripe-3)*.72);
+      mesh.rotation.y=yaw; scene.add(mesh);
+    }
+  }
+
   const cars = [], parkedCars = [];
   for (const lane of lanes) {
     const count = Math.floor(lane.total / lane.spacing);
@@ -202,6 +258,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     const cx = camera.position.x, cz = camera.position.z;
     for (const t of Object.values(types)) t.n = 0;
     cand.length = 0;
+    trafficTime += dt;
     const blendDecay = Math.exp(-dt * 1.6);
     // Per-lane headway control: cars brake before reaching the vehicle ahead instead
     // of occupying the same coordinates. The circular distance also works on the ring.
@@ -219,6 +276,18 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       if (moving) {
         const list = occupied.get(lane) || [];
         const at = list.indexOf(car);
+        if (lane.control) {
+          const remaining = lane.total - car.s;
+          if (lane.control.type === 'signal') {
+            const phase = (trafficTime + lane.control.phase) % 18;
+            const red = phase >= 9;
+            if (red && remaining < 13) velocity = Math.min(velocity, Math.max(0,(remaining-5)*1.25));
+          } else {
+            if (remaining < 8 && !car.stopServed) { car.stopServed = true; car.stopUntil = trafficTime + 1.45; }
+            if (car.stopServed && trafficTime < car.stopUntil) velocity = 0;
+            if (remaining > 12) car.stopServed = false;
+          }
+        }
         if (list.length > 1 && at >= 0) {
           const ahead = list[(at + 1) % list.length];
           let gap = ahead.s - car.s; if (gap <= 0) gap += lane.total;
@@ -302,6 +371,14 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       for (const st of e.inst.steers) st.rotation.y = e.steer;
     }
     for (const list of Object.values(heroPool)) for (const e of list) if (!e.busy) { e.inst.obj.visible = false; e.car = e.car; }
+    for (const item of signalLamps) {
+      const phase = (trafficTime + item.lane.control.phase) % 18;
+      const active = phase < 9 ? 2 : 0;
+      item.bulbs.forEach((bulb,i) => {
+        bulb.material = i === active ? [signalRed,signalAmber,signalGreen][i] : [signalRed,signalAmber,signalGreen][i];
+        bulb.scale.setScalar(i === active ? 1.12 : .78);
+      });
+    }
     for (const t of Object.values(types)) for (const part of t.parts) {
       part.mesh.count = t.n;
       part.mesh.instanceMatrix.needsUpdate = true;
