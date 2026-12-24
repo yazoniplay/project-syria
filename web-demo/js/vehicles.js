@@ -361,25 +361,49 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
   }
 
 
-  function findNearbyParked(x,z,radius=6.2) {
+  // Use the same world-space vehicle centre as the renderer. Include moving
+  // traffic as well as parked vehicles so the interaction matches what players see.
+  function vehicleAt(car) {
+    const lane=car.lane, r=sampleLane(lane,car.s);
+    let x=r.x,z=r.z,dx=r.dx,dz=r.dz;
+    if(lane.speed>0){
+      const spec=fleet.SPECS[car.model], wheelbase=Math.abs(spec.frontWheelZ-spec.rearWheelZ);
+      const s2=Math.min(lane.total-1e-3,car.s+wheelbase);
+      const f=sampleLane(lane,s2);
+      x=(r.x+f.x)/2;z=(r.z+f.z)/2;
+      const l=Math.hypot(f.x-r.x,f.z-r.z)||1;dx=(f.x-r.x)/l;dz=(f.z-r.z)/l;
+    }
+    if(car.flip){dx=-dx;dz=-dz;}
+    return {x,z,heading:Math.atan2(dz,dx)};
+  }
+  function findNearbyParked(x,z,radius=9.5) {
     let best=null,bestD=radius;
-    for(const car of parkedCars){if(car.hidden)continue;const p=sampleLane(car.lane,car.s);const d=Math.hypot(p.x-x,p.z-z);if(d<bestD){bestD=d;best={x:p.x,z:p.z,d,model:car.model};}}
+    for(const car of allCars){
+      if(car.hidden)continue;
+      const p=vehicleAt(car),d=Math.hypot(p.x-x,p.z-z);
+      if(d<bestD){bestD=d;best={...p,d,model:car.model};}
+    }
     return best;
   }
-  function enterNearestParked(x,z,radius=6.2) {
+  function enterNearestParked(x,z,radius=9.5) {
     let best=null,bestD=radius;
-    for(const car of parkedCars){if(car.hidden)continue;const p=sampleLane(car.lane,car.s);const d=Math.hypot(p.x-x,p.z-z);if(d<bestD){bestD=d;best={car,p};}}
+    for(const car of allCars){
+      if(car.hidden)continue;
+      const p=vehicleAt(car),d=Math.hypot(p.x-x,p.z-z);
+      if(d<bestD){bestD=d;best={car,p};}
+    }
     if(!best)return null;
     const car=best.car;car.hidden=true;
     const inst=fleet.instantiate(car.model,'#'+car.color.getHexString());
     const obj=inst.obj;heroGroup.add(obj);obj.position.set(best.p.x,groundY,best.p.z);
-    const heading=car.flip?Math.atan2(-best.p.dz,-best.p.dx):Math.atan2(best.p.dz,best.p.dx);
+    const heading=best.p.heading;
     obj.rotation.y=Math.PI/2-heading;
-    const doors=[];obj.traverse(o=>{if(/Door_(FL|FR)_Pivot$/.test(o.name))doors.push(o);});
-    const driverDoor=doors.find(o=>o.name==='Door_FL_Pivot')||doors[0];
-    const vehicle={car,inst,obj,doors,driverDoor,heading,speed:0,steer:0,x:best.p.x,z:best.p.z,width:inst.spec.W||1.9,length:inst.spec.L||4.5};
-    vehicle.setDoor=open=>{for(const door of doors){const side=door.name.includes('_FL_')||door.name.includes('_RL_')?1:-1;door.userData.target=open?(side>0?-1.15:1.15):0;}};
-    return vehicle;
+    const doors=[];
+    obj.traverse(n=>{if(n.name&&/Door_(FL|FR)_Pivot$/.test(n.name))doors.push(n);});
+    const driverDoor=doors.find(n=>/Door_FL/.test(n.name))||doors[0];
+    let doorOpen=false;
+    const setDoor=open=>{doorOpen=!!open;for(const d of doors){const side=/FR/.test(d.name)?-1:1;d.rotation.y=doorOpen?side*.95:0;}};
+    return {car,inst,obj,doors,driverDoor,heading,speed:0,steer:0,x:best.p.x,z:best.p.z,width:inst.width||2,length:inst.length||4,setDoor,doorOpen};
   }
   function updateDrivenVehicle(v,dt,{throttle=0,steering=0,blocked=()=>false}={}) {
     if(!v)return;
