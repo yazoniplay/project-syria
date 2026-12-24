@@ -402,7 +402,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     obj.traverse(n=>{if(n.name&&/Door_(FL|FR)_Pivot$/.test(n.name))doors.push(n);});
     const driverDoor=doors.find(n=>/Door_FL/.test(n.name))||doors[0];
     let doorOpen=false;
-    const setDoor=open=>{doorOpen=!!open;for(const d of doors){const side=/FR/.test(d.name)?-1:1;d.rotation.y=doorOpen?side*.95:0;}};
+    const setDoor=open=>{doorOpen=!!open;for(const d of doors){const side=/FR/.test(d.name)?-1:1;d.userData.target=doorOpen?side*.95:0;}};
     return {car,inst,obj,doors,driverDoor,heading,speed:0,steer:0,x:best.p.x,z:best.p.z,width:inst.width||2,length:inst.length||4,setDoor,doorOpen};
   }
   function updateDrivenVehicle(v,dt,{throttle=0,steering=0,blocked=()=>false}={}) {
