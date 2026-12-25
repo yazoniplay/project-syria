@@ -39,6 +39,7 @@ import { createPeople } from './js/people.js';
 import { createFlag, createBillboard } from './js/props.js';
 import { createSites } from './js/compound.js';
 import { createSaif } from './js/saif.js';
+import { createRoadProps } from './js/roadprops.js';
 import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const scene=new THREE.Scene();
@@ -342,7 +343,7 @@ const markingMat=new THREE.MeshStandardMaterial({color:0xf1e8cf,roughness:.9});
 const curbMat=new THREE.MeshStandardMaterial({color:0x8c877d,roughness:1});
 const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[],tunnelRoadFeatures=[];
 let siteReplaces=()=>false,siteClipRoad=pts=>[pts];
-let roundaboutRing=null,traffic=null,people=null,billboard=null;const flagProps=[];
+let roundaboutRing=null,traffic=null,roadProps=null,people=null,billboard=null;const flagProps=[];
 let roundaboutFountainCenter=null,roundaboutFountainRadius=19.35;
 function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
 function pointAlong(points,distance){
@@ -1572,6 +1573,7 @@ function buildLifeAndProps(){
   const roundabout=roundaboutRing?{points:roundaboutRing,offsets:[-4.725,-1.575,1.575,4.725]}:null;
   const roads=allRoadLines.filter(r=>r.oneway!=='roundabout');
   traffic=createTraffic(THREE,mergeGeometries,scene,{roads,roundabout,rand:rng,groundY:.05,maxCars:700});
+  roadProps=createRoadProps(THREE,mergeGeometries,scene,renderer,{net:traffic.net,sim:traffic.sim});
   const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
   people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,renderer,net:traffic.net,groundY:.03});
   // Syrian flag on a tall pole in open ground near the square.
@@ -1697,6 +1699,6 @@ function updatePlayer(dt){
   camera.lookAt(target);
  }
 }
-const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);buildingChunker.update(camera);if(traffic){traffic.update(dt,camera);if(!drivenVehicle){const nearby=traffic.findNearbyParked(player.position.x,player.position.z,9.5);document.body.classList.toggle('near-car',!!nearby);if(nearby)vehicleActionButton.textContent='ENTER '+nearby.model.toUpperCase();else vehicleActionButton.textContent='GET CLOSER TO A CAR';}}if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);buildingChunker.update(camera);if(traffic){traffic.update(dt,camera);if(!drivenVehicle){const nearby=traffic.findNearbyParked(player.position.x,player.position.z,9.5);document.body.classList.toggle('near-car',!!nearby);if(nearby)vehicleActionButton.textContent='ENTER '+nearby.model.toUpperCase();else vehicleActionButton.textContent='GET CLOSER TO A CAR';}}if(roadProps)roadProps.update();if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
 </script></body></html>
