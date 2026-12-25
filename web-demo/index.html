@@ -1573,7 +1573,7 @@ function buildLifeAndProps(){
   const roads=allRoadLines.filter(r=>r.oneway!=='roundabout');
   traffic=createTraffic(THREE,mergeGeometries,scene,{roads,roundabout,rand:rng,groundY:.05,maxCars:700});
   const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
-  people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,groundY:.03});
+  people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,renderer,net:traffic.net,groundY:.03});
   // Syrian flag on a tall pole in open ground near the square.
   const flagSpot=findOpenSpot({cx:c.x,cz:c.z,minR:70,maxR:240,roadClear:9,bldClear:14,prefer:-Math.PI/2,weight:12});
   if(flagSpot)flagProps.push(createFlag(THREE,scene,{x:flagSpot.x,y:baseGroundY(flagSpot.x,flagSpot.z),z:flagSpot.z,poleHeight:32,width:10.5,windYaw:.5}));
