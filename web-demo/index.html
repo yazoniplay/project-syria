@@ -160,17 +160,17 @@ const acGrilleMat=new THREE.MeshStandardMaterial({color:0x596064,roughness:.8,me
 const corniceMat=new THREE.MeshStandardMaterial({color:0xb9a88f,roughness:.95});
 const landmarkRoots=[];
 const buildingChunker=createChunker(THREE,{cell:100});
-const doorInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,2.2,.16),doorMat,5000);
-const parapetInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.48,.25),parapetMat,12000);
-const sillInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.3,.12,.24),sillMat,110000);
-const acInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.78,.48,.38),acMat,30000);
-const acGrilleInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.52,.22,.025),acGrilleMat,30000);
-const corniceInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.18,.3),corniceMat,40000);
+const doorInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,2.2,.16),doorMat,4000);
+const parapetInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.48,.25),parapetMat,20000);
+const sillInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.3,.12,.24),sillMat,320000);
+const acInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.78,.48,.38),acMat,70000);
+const acGrilleInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(.52,.22,.025),acGrilleMat,70000);
+const corniceInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.18,.3),corniceMat,70000);
 doorInstances.count=0;parapetInstances.count=0;sillInstances.count=0;acInstances.count=0;acGrilleInstances.count=0;corniceInstances.count=0;scene.add(doorInstances,parapetInstances,sillInstances,acInstances,acGrilleInstances,corniceInstances);
-const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,110000);
-const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,110000);
-const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,40000);
-const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,40000);
+const windowInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.05,1.15,.12),windowMat,320000);
+const frameInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.28,1.42,.16),frameMat,320000);
+const balconyInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.14,.95),balconyMat,130000);
+const railInstances=new THREE.InstancedMesh(new THREE.BoxGeometry(1.8,.72,.07),balconyMat,130000);
 windowInstances.count=0;frameInstances.count=0;balconyInstances.count=0;railInstances.count=0;scene.add(frameInstances,windowInstances,balconyInstances,railInstances);
 // Mown grass: tonal patches plus short blade strokes. UVs follow world metres (4 m per tile).
 function makeGrassMaterial(base,seed){
