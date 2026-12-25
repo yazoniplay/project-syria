@@ -319,6 +319,7 @@ export function createSim(net, { rand, models, paints, density = .58, maxCars = 
       const l = car.lane, over = car.s - l.total;
       const nxt = car.queue[0];
       if (!nxt) { car.s = l.total; car.v = 0; car.hold = true; return; }
+      car.undo = { prev: car.prev, lane: l, s: car.s - over, nxt, cameFrom: car.cameFrom, stopDone: car.stopDone };
       car.queue.shift();
       car.prev = { lane: l, end: l.total };
       if (l.isConn && car.res === l) { /* keep reservation until the rear clears */ }
@@ -339,6 +340,62 @@ export function createSim(net, { rand, models, paints, density = .58, maxCars = 
       else { const n = car.queue[0]; if (n) { ds = (n.ring ? car.entryS : 0) + ds - lane.total; lane = n; } else ds = lane.total; }
     }
     return sampleLane(lane, Math.min(ds, lane.total));
+  }
+
+
+  const colGrid = new Map(), colList = [];
+  function collide(dt, cam) {
+    colGrid.clear(); colList.length = 0;
+    const R2 = cam ? (cam.range + 20) * (cam.range + 20) : Infinity;
+    for (const car of cars) {
+      const lane = car.lane, ss = Math.min(car.s, lane.total);
+      const m = sampleLane(lane, ss);
+      if (cam && (m.x - cam.x) ** 2 + (m.z - cam.z) ** 2 > R2) { car.col = 0; continue; }
+      // body centre between the axles' own reference: front offset minus rear offset
+      const mid = (car.fo - car.bo) / 2;
+      car.cx = m.x + m.dx * mid; car.cz = m.z + m.dz * mid; car.fx = m.dx; car.fz = m.dz;
+      car.half = (car.fo + car.bo) / 2;
+      colList.push(car);
+      const k = Math.floor(car.cx / 8) * 65536 + Math.floor(car.cz / 8);
+      (colGrid.get(k) || colGrid.set(k, []).get(k)).push(car);
+    }
+    const overlap = (a, b) => {
+      // separating-axis test of two oriented rectangles (length along the heading, width across it)
+      const axes = [[a.fx, a.fz], [-a.fz, a.fx], [b.fx, b.fz], [-b.fz, b.fx]];
+      const dx = b.cx - a.cx, dz = b.cz - a.cz;
+      for (const [ax, az] of axes) {
+        const ra = Math.abs(a.fx * ax + a.fz * az) * a.half + Math.abs(-a.fz * ax + a.fx * az) * (a.hw + .06);
+        const rb = Math.abs(b.fx * ax + b.fz * az) * b.half + Math.abs(-b.fz * ax + b.fx * az) * (b.hw + .06);
+        if (Math.abs(dx * ax + dz * az) > ra + rb) return false;
+      }
+      return true;
+    };
+    for (const car of colList) car.hit = false;
+    for (const a of colList) {
+      const gx = Math.floor(a.cx / 8), gz = Math.floor(a.cz / 8);
+      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+        for (const b of colGrid.get((gx + ox) * 65536 + gz + oz) || []) {
+          if (b.id <= a.id) continue;
+          if (Math.abs(a.cx - b.cx) > 9 || Math.abs(a.cz - b.cz) > 9 || !overlap(a, b)) continue;
+          // who yields: the one behind along the other's heading; if side by side, the later car
+          const lon = (a.cx - b.cx) * b.fx + (a.cz - b.cz) * b.fz;
+          const lonB = (b.cx - a.cx) * a.fx + (b.cz - a.cz) * a.fz;
+          let loser = lon < -.3 && lonB > -.3 ? a : lonB < -.3 && lon > -.3 ? b : (a.id > b.id ? a : b);
+          const winner = loser === a ? b : a;
+          if (loser.ghostT > 3.5) loser = winner;     // locked too long: let the other one through
+          if (loser.ghostT > 3.5) continue;
+          loser.hit = true;
+          if (loser.l0 === loser.lane && loser.s0 !== undefined && loser.s0 < loser.s) loser.s = loser.s0;
+          else if (loser.undo && loser.lane === loser.undo.nxt && !loser.lane.ring) {
+            // it just rolled onto the next lane into another car: put it back at the end of the lane it came from
+            const u = loser.undo;
+            loser.queue.unshift(loser.lane); loser.lane = u.lane; loser.s = u.s; loser.prev = u.prev; loser.cameFrom = u.cameFrom; loser.stopDone = u.stopDone; loser.undo = null;
+          }
+          loser.v = 0; loser.reason = loser.reason || 'car';
+        }
+      }
+    }
+    for (const car of colList) car.ghostT = car.hit ? (car.ghostT || 0) + dt : 0;
   }
 
   function step(dt, cam) {
@@ -368,6 +425,7 @@ export function createSim(net, { rand, models, paints, density = .58, maxCars = 
       car.v = Math.max(0, car.v + car.acc * dt);
       if (car.lead < .15 && car.v > 0) car.v = Math.min(car.v, 0.5);
       if (car.hold) car.v = 0;
+      car.l0 = car.lane; car.s0 = car.s; car.undo = null;
       advance(car, dt, cam);
       // reservation is released once the rear has left the connector
       if (car.res && car.lane !== car.res && (car.lane !== car.res.to || car.s - car.bo > .6)) release(car);
@@ -391,6 +449,10 @@ export function createSim(net, { rand, models, paints, density = .58, maxCars = 
         cr.walkOK = sg.state === 0 && sg.sinceRed > 1.2 && sg.untilGreen > 7;
       } else cr.walkOK = true;
     }
+
+    // hard collision pass: no two bodies may overlap. The car that is behind (or, side by side, the later one) gives way by
+    // rolling back to where it was last step. A pair that stays locked for several seconds is released so nothing deadlocks.
+    collide(dt, cam);
     // poses (only where somebody can see them)
     const R2 = cam ? cam.range * cam.range : Infinity;
     for (const car of cars) {
