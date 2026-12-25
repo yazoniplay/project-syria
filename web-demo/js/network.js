@@ -116,7 +116,57 @@ export function buildNetwork(rawRoads, ringPoints, { rand = Math.random } = {}) 
     if (pts.length < 2 || polyLen(pts) < 3) continue;
     const oneway = ['yes', '1', 'true', '-1'].includes(r.oneway);
     if (r.oneway === '-1') pts = pts.reverse();
-    R.push({ id: R.length, kind: r.kind, rank: kind.rank, speed: kind.speed, spacing: kind.spacing, width: r.width, oneway, pts });
+    R.push({ id: R.length, kind: r.kind, rank: kind.rank, speed: kind.speed, spacing: kind.spacing, width: r.width, oneway, under: !!r.under, pts });
+  }
+
+  // The map data carries some roads twice (the same street from two sources, or both carriageways drawn on top of each
+  // other). Cars on stacked duplicates drive through one another, so keep one copy of any road that mostly lies on a
+  // road already kept and runs the same way.
+  {
+    const order = R.slice().sort((p, q) => q.rank - p.rank || polyLen(q.pts) - polyLen(p.pts));
+    const kept = [];
+    const bb = pts => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); } return { x0, x1, z0, z1 }; };
+    for (const r of order) {
+      const b = bb(r.pts), L = polyLen(r.pts);
+      const near = kept.filter(k => k.b.x0 < b.x1 + 3 && k.b.x1 > b.x0 - 3 && k.b.z0 < b.z1 + 3 && k.b.z1 > b.z0 - 3);
+      let n = 0, hit = 0;
+      for (let d = 1; d < L; d += 4) {
+        const p = pointAlong(r.pts, d);
+        n++;
+        for (const k of near) {
+          const q = distToPoly(p.x, p.z, k.r.pts, false);
+          if (q.d > 2.2) continue;
+          const a = k.r.pts[q.i], c = k.r.pts[q.i + 1], l = hyp(c.x - a.x, c.z - a.z) || 1;
+          const dot = (p.dx * (c.x - a.x) + p.dz * (c.z - a.z)) / l;
+          if (r.oneway && k.r.oneway ? dot > .6 : Math.abs(dot) > .6) { hit++; break; }
+        }
+      }
+      if (n >= 3 && hit / n > .7 && !r.under) { r.dup = true; continue; }
+      kept.push({ r, b });
+    }
+    for (let i = R.length - 1; i >= 0; i--) if (R[i].dup) R.splice(i, 1);
+    R.forEach((r, i) => { r.id = i; });
+  }
+
+
+  // Dual carriageways are often drawn so close together that two wide one-way roads overlap. Spread each one's lanes over
+  // only the width that is really its own, otherwise the outer lanes of the two carriageways sit on top of each other.
+  for (const r of R) {
+    r.layoutW = r.width;
+    if (!r.oneway) continue;
+    let gap = Infinity;
+    const L = polyLen(r.pts);
+    for (let d = 2; d < L; d += 6) {
+      const p = pointAlong(r.pts, d);
+      for (const o of R) {
+        if (o === r || !o.oneway) continue;
+        const q = distToPoly(p.x, p.z, o.pts, false);
+        if (q.d > 30 || q.d >= gap) continue;
+        const a = o.pts[q.i], c = o.pts[q.i + 1], l = hyp(c.x - a.x, c.z - a.z) || 1;
+        if ((p.dx * (c.x - a.x) + p.dz * (c.z - a.z)) / l < -.6) gap = q.d;
+      }
+    }
+    if (gap < r.width) r.layoutW = Math.max(LANE_W, gap - .3);
   }
 
   // ---- 2. ring
@@ -208,7 +258,7 @@ export function buildNetwork(rawRoads, ringPoints, { rand = Math.random } = {}) 
     const lane = buildLane(offsetPolyline(pts, off), { minLength: 1.5 });
     if (!lane) return null;
     lane.id = laneId++;
-    lane.edge = edge; lane.dir = dir; lane.k = k; lane.n_ = n; lane.kind = edge.road.kind; lane.rank = edge.road.rank;
+    lane.edge = edge; lane.under = !!edge.road.under; lane.dir = dir; lane.k = k; lane.n_ = n; lane.kind = edge.road.kind; lane.rank = edge.road.rank;
     lane.speed = edge.road.speed * (.9 + rand() * .2);
     lane.spacing = edge.road.spacing;
     [lane.t0, lane.t1] = [tangentAt(lane, 0), tangentAt(lane, lane.n - 2)];
@@ -225,7 +275,7 @@ export function buildNetwork(rawRoads, ringPoints, { rand = Math.random } = {}) 
     const T = trimPoly(e.pts, ta, tb);
     if (!T) continue;
     e.T = T; e.tlen = polyLen(T);
-    const w = e.road.width;
+    const w = e.road.oneway ? e.road.layoutW : e.road.width;
     if (e.road.oneway) {
       const n = Math.max(1, Math.min(4, Math.round(w / LANE_W))), lw = w / n;
       for (let k = 0; k < n; k++) addLane(T, e, 1, k, n, (k - (n - 1) / 2) * lw);
@@ -348,7 +398,7 @@ export function buildNetwork(rawRoads, ringPoints, { rand = Math.random } = {}) 
     // crossings
     for (const arm of n.arms) {
       if (arm.edge.tlen < 9) continue;
-      const c = pointAlong(arm.T, 2.0);
+      const c = pointAlong(arm.T, Math.min(arm.edge.tlen * .6, Math.max(3, n.D - 2.4)));   // zebra centre sits just ahead of the stop line, which is 4.2 m before the lane end
       const nx = -arm.dir.z, nz = arm.dir.x, off = arm.hw + .9;
       const cr = { id: crossings.length, node: n, arm, x: c.x, z: c.z, dx: arm.dir.x, dz: arm.dir.z, width: arm.edge.road.width, hw: arm.hw, ax: c.x + nx * off, az: c.z + nz * off, bx: c.x - nx * off, bz: c.z - nz * off, peds: 0, busy: false };
       arm.crossing = cr; crossings.push(cr);
