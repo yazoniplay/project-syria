@@ -9,7 +9,7 @@ import { createSim } from './sim.js';
 const PAINT = [0xc8cdd4, 0xf1f2ef, 0x1c1e24, 0xe8b116, 0x731d26, 0x1d4ed8, 0xbfa888, 0x4f5a44];
 const MODEL_KEYS = ['sedan', 'pickup', 'rio', 'cerato', 'picanto', 'tucson', 'porter', 'h1'];
 
-export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout, rand, groundY = .05, maxCars = 700, density = .58, range = 420 }) {
+export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout, rand, terrain = null, groundY = .05, maxCars = 700, density = .58, range = 420 }) {
   const fleet = createFleet(THREE, mergeGeometries);
   const net = buildNetwork(roads, roundabout ? roundabout.points : null, { rand });
   const models = {};
@@ -78,8 +78,10 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
       const e = acquire(car, taken); e.busy = true; car.hero = e;
       const o = e.inst.obj;
       o.visible = true;
-      o.position.set(it.x, groundY, it.z);
-      o.rotation.y = Math.PI / 2 - it.th;
+      const ps = pose(car, it.x, it.z, it.th);
+      o.position.set(it.x, groundY + ps.y, it.z);
+      o.rotation.order = 'YXZ';
+      o.rotation.set(-ps.pitch, Math.PI / 2 - it.th, 0);
       if (!car.parked) {
         const want = -car.steer;
         e.steer = (e.steer || 0) + (want - (e.steer || 0)) * (1 - Math.exp(-dt * 12));
@@ -95,11 +97,23 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     }
   }
 
+  // Ground under a point for this car: flat on the surface, following the underpass profile on the tunnel carriageways.
+  const levelAt = (car, x, z) => (car.lane && car.lane.under && terrain && terrain.under) ? -terrain.under(x, z) : 0;
+  const pose = (car, x, z, th) => {
+    const half = (car.wb || 2.6) / 2, fx = Math.cos(th) * half, fz = Math.sin(th) * half;
+    const yf = levelAt(car, x + fx, z + fz), yr = levelAt(car, x - fx, z - fz);
+    poseOut.y = (yf + yr) / 2; poseOut.pitch = Math.atan2(yf - yr, half * 2);
+    return poseOut;
+  };
+  const poseOut = { y: 0, pitch: 0 };
+
   function writeInstance(it) {
     const car = it.car, t = getType(car.model), i = t.n++;
     if (i >= capacity[car.model]) { t.n--; return; }
-    transform.position.set(it.x, groundY, it.z);
-    transform.rotation.set(0, Math.PI / 2 - it.th, 0);
+    const ps = pose(car, it.x, it.z, it.th);
+    transform.position.set(it.x, groundY + ps.y, it.z);
+    transform.rotation.order = 'YXZ';
+    transform.rotation.set(-ps.pitch, Math.PI / 2 - it.th, 0);
     transform.scale.set(1, 1, 1);
     transform.updateMatrix();
     tint.setHex(car.color);

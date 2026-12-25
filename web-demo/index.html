@@ -1150,6 +1150,7 @@ function makePathData(points){const lengths=[0];for(let i=1;i<points.length;i++)
 function projectToPath(point,data){let bestDistance=Infinity,bestT=0;for(let i=1;i<data.points.length;i++){const a=data.points[i-1],b=data.points[i],dx=b.x-a.x,dz=b.z-a.z,lenSq=dx*dx+dz*dz||1,u=THREE.MathUtils.clamp(((point.x-a.x)*dx+(point.z-a.z)*dz)/lenSq,0,1),x=a.x+dx*u,z=a.z+dz*u,d=Math.hypot(point.x-x,point.z-z);if(d<bestDistance){bestDistance=d;const segmentLength=data.lengths[i]-data.lengths[i-1];bestT=(data.lengths[i-1]+segmentLength*u)/data.total;}}return{distance:bestDistance,t:bestT};}
 function resamplePath(points,count){const data=makePathData(points),out=[];for(let i=0;i<count;i++){const target=data.total*i/(count-1);let j=1;while(j<data.lengths.length-1&&data.lengths[j]<target)j++;const a=points[j-1],b=points[j],span=data.lengths[j]-data.lengths[j-1]||1,u=(target-data.lengths[j-1])/span;out.push({x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u});}return out;}
 const UNDERPASS_DEPTH=5.4,UNDERPASS_RAMP_FRACTION=.16;
+let underpassPath=null;
 function underpassDepth(t){
   const ramp=UNDERPASS_RAMP_FRACTION;
   if(t<ramp)return UNDERPASS_DEPTH*smooth01(t/ramp);
@@ -1216,6 +1217,7 @@ function prepareUnderpass(){
     x:(p.x+second[i].x)/2,z:(p.z+second[i].z)/2
   }));
   const pathData=makePathData(centerline),ramp=UNDERPASS_RAMP_FRACTION;
+  underpassPath=pathData;
   const inOpenRamp=t=>t<ramp||t>1-ramp;
 
   // Open the surface only over the actual descending/ascending approach ramps.
@@ -1526,6 +1528,7 @@ async function load(){
     hint.textContent='Tap and drag to explore';
     setTimeout(()=>hint.style.opacity='0',4000);
   } catch(e) {
+    console.error("Load failed:",e&&e.stack||e);
     const detail=(e.message||'Unknown loading error').slice(0,180);
     status.innerHTML='Map data unavailable<br><button id="retry">Try again</button>';
     hint.textContent='Map loading failed: '+detail;
@@ -1568,9 +1571,6 @@ function findOpenSpot({cx,cz,minR,maxR,roadClear,bldClear,prefer=0,weight=0}){
   }
   return best;
 }
-function buildLifeAndProps(){
-  const rng=(()=>{let s=20241219;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};})();
-  const c=roundaboutFountainCenter||{x:0,z:0};
 function flushStreetLamps(){
   // OSM lamp points are sometimes mapped on the carriageway centreline; move those to the nearest kerb or drop them.
   const gap=(x,z)=>{let best=1e9,bl=null;for(const line of allRoadLines){const d=distToPolyline(x,z,line.points)-line.width/2;if(d<best){best=d;bl=line;}}return {best,bl};};
@@ -1593,12 +1593,18 @@ function flushStreetLamps(){
   }
   lampQueue.length=0;
 }
-  // Traffic: every drivable road, plus the four-lane roundabout circulating counter-clockwise.
+function buildLifeAndProps(){
   flushStreetLamps();
+  const rng=(()=>{let s=20241219;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};})();
+  const c=roundaboutFountainCenter||{x:0,z:0};
+  // Traffic: every drivable road, plus the four-lane roundabout circulating counter-clockwise.
   const roundabout=roundaboutRing?{points:roundaboutRing,offsets:[-4.725,-1.575,1.575,4.725]}:null;
   const roads=allRoadLines.filter(r=>r.oneway!=='roundabout');
-  traffic=createTraffic(THREE,mergeGeometries,scene,{roads,roundabout,rand:rng,groundY:.05,maxCars:700});
-  roadProps=createRoadProps(THREE,mergeGeometries,scene,renderer,{net:traffic.net,sim:traffic.sim});
+  // The underpass carriageways carry traffic too. Cars on them follow the trench profile, so they really drive down the ramp and back up.
+  const underRoads=tunnelRoadFeatures.filter(f=>f.tags.highway==='trunk').map(f=>({points:f.points,width:Math.max(7,(parseInt(f.tags.lanes,10)||2)*3.35),kind:'trunk',oneway:f.tags.oneway||'yes',under:true}));
+  const terrain={under:(x,z)=>{if(!underpassPath)return 0;const pr=projectToPath({x,z},underpassPath);return pr.distance<20?underpassDepth(pr.t):0;}};
+  traffic=createTraffic(THREE,mergeGeometries,scene,{roads:roads.concat(underRoads),roundabout,rand:rng,terrain,groundY:.05,maxCars:700});
+  roadProps=createRoadProps(THREE,mergeGeometries,scene,renderer,{net:traffic.net,sim:traffic.sim,roads});
   const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
   people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,renderer,net:traffic.net,groundY:.03});
   // Syrian flag on a tall pole in open ground near the square.

@@ -11,7 +11,7 @@ import { createCitizens } from './citizens.js';
 const WALK_SPEED = 1.15;      // m/s the studio Walk clip is authored for
 const STRIDE_PER_M = 2 * Math.PI / (WALK_SPEED * 1.1);   // Walk clip is 1.1 s per cycle
 
-export function createPeople(THREE, mergeGeometries, scene, { roads, circles, rand, renderer, net = null, groundY = .05, maxPeople = 360, range = 130, nearMax = 6, nearRange = 16 }) {
+export function createPeople(THREE, mergeGeometries, scene, { roads, circles, rand, renderer, net = null, groundY = .05, maxPeople = 1100, range = 140, nearMax = 6, nearRange = 16 }) {
   const citizens = createCitizens(THREE, renderer);
   const archs = citizens.ARCHETYPES;
 
@@ -39,7 +39,7 @@ export function createPeople(THREE, mergeGeometries, scene, { roads, circles, ra
 
   const walkers = [];
   for (const lane of lanes) {
-    const count = Math.max(1, Math.floor(lane.total / lane.spacing));
+    const count = Math.max(1, Math.floor(lane.total / lane.spacing * (lane.closed ? 1 : 2.2)));   // generous supply; the nearest to the square are kept below
     for (let i = 0; i < count; i++) {
       walkers.push({
         arch: Math.floor(rand() * archs.length), lane, s: rand() * lane.total,
@@ -47,7 +47,10 @@ export function createPeople(THREE, mergeGeometries, scene, { roads, circles, ra
       });
     }
   }
-  walkers.sort(() => rand() - .5);
+  // keep the crowd where the player is: everything near the square first, thinning out with distance
+  const hub = circles && circles[0] ? circles[0].points.reduce((a, p) => ({ x: a.x + p.x / circles[0].points.length, z: a.z + p.z / circles[0].points.length }), { x: 0, z: 0 }) : { x: 0, z: 0 };
+  for (const w of walkers) { const q = sampleLane(w.lane, w.s); w.rank = Math.hypot(q.x - hub.x, q.z - hub.z) * (.6 + rand() * .8); }
+  walkers.sort((a, b) => a.rank - b.rank);
   walkers.length = Math.min(walkers.length, maxPeople);
   const archCount = archs.map(() => 24);
   for (const w of walkers) archCount[w.arch]++;
@@ -124,7 +127,7 @@ export function createPeople(THREE, mergeGeometries, scene, { roads, circles, ra
       if (d2 > CROSS_RANGE * CROSS_RANGE) continue;
       cr.spawnT -= dt;
       if (cr.spawnT > 0 || crossers.length >= CROSS_MAX) continue;
-      if (!cr.walkOK || cr.busy || d2 < 12 * 12) continue;
+      if (cr.noZebra || !cr.walkOK || cr.busy || d2 < 12 * 12) continue;
       cr.spawnT = 14 + rand() * 40;
       const flip = rand() < .5;
       const x0 = flip ? cr.bx : cr.ax, z0 = flip ? cr.bz : cr.az, x1 = flip ? cr.ax : cr.bx, z1 = flip ? cr.az : cr.bz;
