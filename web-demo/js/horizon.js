@@ -247,6 +247,13 @@ const SKY_FRAG = `
     float a = 0.0;
     float day = 1.0 - uNight;
 
+    // Soft warm atmospheric scattering near the Damascus horizon.
+    // Kept inside the existing sky shader: no extra render pass or full-screen effect.
+    float horizonBand = exp(-max(h, 0.0) * 13.0) * step(0.0, h);
+    vec3 warmHaze = vec3(0.92, 0.66, 0.42);
+    vec3 coolHaze = vec3(0.42, 0.57, 0.70);
+    rgb += mix(warmHaze, coolHaze, smoothstep(-0.15, 0.55, d.y)) * horizonBand * day * 0.19;
+
     if (h > 0.0) {
       // Cumulus layer: perspective-projected onto a plane, drifting slowly with the wind.
       vec2 p = d.xz / (h + 0.09) * 0.8 + vec2(uTime * 0.012, uTime * 0.004);
@@ -257,6 +264,8 @@ const SKY_FRAG = `
       vec3 shadow = mix(vec3(0.52, 0.57, 0.67), vec3(0.62, 0.64, 0.68), 1.0 - thick);
       vec3 bright = vec3(1.0, 0.985, 0.95);
       vec3 col = mix(shadow, bright, lit * 0.85 + 0.15 * (1.0 - thick));
+      // Gentle warm sunlight on cloud tops, with restrained contrast for a natural sky.
+      col = mix(col, col * vec3(1.08, 1.015, 0.94), smoothstep(0.0, 0.65, dot(d, uSun)) * day * 0.34);
       // Silver lining where the cloud is thin and faces the sun.
       col += vec3(1.0, 0.92, 0.78) * pow(max(dot(d, uSun), 0.0), 6.0) * (1.0 - thick) * 0.35;
       float fade = smoothstep(0.0, 0.1, h);
@@ -279,6 +288,8 @@ const SKY_FRAG = `
     vec3 glow = (vec3(1.0, 0.86, 0.62) * pow(sd, 14.0) * 0.55 + vec3(1.0, 0.95, 0.85) * pow(sd, 400.0) * 3.0
               + vec3(1.0, 0.8, 0.55) * pow(sd, 3.0) * 0.12) * day;
     rgb += glow * (1.0 - a * 0.85);
+    // A broad, low-intensity aureole gives the sun a more convincing atmospheric presence.
+    rgb += vec3(1.0, 0.72, 0.46) * pow(sd, 2.2) * 0.075 * day * (1.0 - a);
 
     // Stars: sparse hashed points with a little twinkle-free variation in brightness.
     if (uNight > 0.01 && h > 0.0) {
