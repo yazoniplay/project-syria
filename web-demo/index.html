@@ -1782,55 +1782,66 @@ function updatePlayer(dt){
 let cinematicShotIndex=-1,cinematicPedestrian=null,cinematicPedestrianRefresh=0;
 function updateAutoCinematic(){
  if(!autoCinematic)return;
- const center=roundaboutFountainCenter||toLocal(33.5131962,36.2774382);
- // Hard cuts between compositions; each shot then has a gentle travelling camera move.
+ const circle=roundaboutFountainCenter||toLocal(33.5131962,36.2774382);
+ const saif=toLocal(33.5131962,36.2774382);
+ const opera={x:188,z:176};
+ // Each composition has its own real landmark anchor. Saif is ~80 m east and ~67 m
+ // north of the spawn origin; framing everything around the fountain hid the monument.
  const shots=[
-  {t:0,  d:7,  p:[-142,92,132], a:[0,2,0], f:62, move:[10,4,-12], look:[0,0,0]}, // wide square reveal
-  {t:7,  d:7,  p:[-42,4.2,38], a:[-72,0,66], f:54, move:[-8,.4,-5], look:[-10,0,-6]}, // road tracking
-  {t:14, d:7,  p:[24,10,22], a:[0,14,0], f:48, move:[-8,1,7], look:[0,2,0]}, // Saif hero orbit
-  {t:21, d:7,  p:[48,3.8,-10], a:[12,1,-34], f:52, move:[-12,.3,7], look:[-4,0,0]}, // traffic sweep
-  {t:28, d:7,  p:[-22,2.8,-43], a:[-48,0,-78], f:50, move:[10,.2,-4], look:[-8,0,-8]}, // low road glide
-  {t:35, d:7,  p:[-25,17,-20], a:[0,15,0], f:46, move:[9,-1,8], look:[0,1,0]}, // Saif detail
-  {t:42, d:8,  p:[72,5,46], a:[0,2,0], f:60, move:[-10,1,-8], look:[0,0,0], pedestrian:true}, // follow pedestrians
-  {t:50, d:8,  p:[-4,132,8], a:[0,0,0], f:68, move:[28,-18,20], look:[0,0,0]}, // overhead descending reveal
-  {t:58, d:7,  p:[-142,92,132], a:[0,2,0], f:62, move:[-8,2,12], look:[0,0,0]} // closing wide shot
+  {t:0,d:7,p:[-150,105,145],a:[0,5,0],f:64,move:[18,-8,-18],look:[0,0,0],anchor:"circle"},
+  {t:7,d:7,p:[-38,5,42],a:[-68,1,62],f:55,move:[-12,.3,-8],look:[-8,0,-8],anchor:"circle"},
+  {t:14,d:7,p:[-25,17,30],a:[0,15,0],f:43,move:[18,-1,-10],look:[0,1,0],anchor:"saif"},
+  {t:21,d:7,p:[-24,6,18],a:[0,12,0],f:48,move:[20,1,-7],look:[0,0,0],anchor:"opera"},
+  {t:28,d:7,p:[-30,4,-35],a:[-62,1,-65],f:52,move:[16,.3,10],look:[-10,0,-8],anchor:"circle"},
+  {t:35,d:7,p:[-12,31,9],a:[0,17,0],f:39,move:[10,-3,-5],look:[0,0,0],anchor:"saif"},
+  {t:42,d:8,p:[-13,5,10],a:[0,1,0],f:56,move:[-5,0,-4],look:[0,0,0],anchor:"pedestrians",pedestrian:true},
+  {t:50,d:8,p:[-115,105,120],a:[0,0,0],f:68,move:[24,-24,-20],look:[0,0,0],anchor:"circle"},
+  {t:58,d:7,p:[-130,90,130],a:[0,4,0],f:64,move:[-10,3,14],look:[0,0,0],anchor:"circle"}
  ];
  const elapsed=(performance.now()-autoCinematicStart)/1000;
  if(elapsed>=65){finishCinematicRecording();cinematicShotIndex=-1;cinematicPedestrian=null;return;}
  let i=0;while(i<shots.length-1&&elapsed>=shots[i+1].t)i++;
  const shot=shots[i],local=Math.max(0,Math.min(1,(elapsed-shot.t)/shot.d));
+ const anchor=shot.anchor==="saif"?saif:shot.anchor==="opera"?opera:circle;
  if(i!==cinematicShotIndex){
   cinematicShotIndex=i;cinematicPedestrian=null;cinematicPedestrianRefresh=0;
-  camera.position.set(center.x+shot.p[0],shot.p[1],center.z+shot.p[2]);
+  camera.position.set(anchor.x+shot.p[0],shot.p[1],anchor.z+shot.p[2]);
   camera.fov=shot.f;camera.updateProjectionMatrix();
  }
  const ease=local*local*(3-2*local);
- const drift=Math.sin(local*Math.PI);
- let tx=center.x+shot.p[0]+(shot.move?.[0]||0)*ease;
+ let tx=anchor.x+shot.p[0]+(shot.move?.[0]||0)*ease;
  let ty=shot.p[1]+(shot.move?.[1]||0)*ease;
- let tz=center.z+shot.p[2]+(shot.move?.[2]||0)*ease;
- let ax=center.x+shot.a[0]+(shot.look?.[0]||0)*ease;
+ let tz=anchor.z+shot.p[2]+(shot.move?.[2]||0)*ease;
+ let ax=anchor.x+shot.a[0]+(shot.look?.[0]||0)*ease;
  let ay=shot.a[1]+(shot.look?.[1]||0)*ease;
- let az=center.z+shot.a[2]+(shot.look?.[2]||0)*ease;
- // A restrained sideways arc adds parallax without making the shot feel like a game camera.
- const arc=Math.sin(local*Math.PI)*2.2;
- tx+=arc;tz-=arc*.55;
+ let az=anchor.z+shot.a[2]+(shot.look?.[2]||0)*ease;
+ const arc=Math.sin(local*Math.PI)*1.5;tx+=arc;tz-=arc*.45;
  if(shot.pedestrian&&people){
   if(performance.now()>=cinematicPedestrianRefresh||!cinematicPedestrian){
-   const targets=people.targetsNear(center.x+72,center.z+46,12,105);
-   cinematicPedestrian=targets.find(p=>p.crossing)||targets.find(p=>!p.standing)||targets[0]||null;
-   cinematicPedestrianRefresh=performance.now()+650;
+   // Search around the actual square, not an arbitrary offset that often contains no people.
+   const candidates=[...people.targetsNear(circle.x,circle.z,80,155),...people.targetsNear(saif.x,saif.z,80,155)];
+   const unique=new Map();
+   for(const p of candidates){const key=Math.round(p.x/2)+":"+Math.round(p.z/2);if(!unique.has(key))unique.set(key,p);}
+   const moving=[...unique.values()].filter(p=>!p.standing);
+   cinematicPedestrian=moving.find(p=>p.crossing)||moving.sort((a,b)=>a.distance-b.distance)[0]||null;
+   cinematicPedestrianRefresh=performance.now()+500;
   }
   if(cinematicPedestrian){
-   // Refresh the tracked subject's live location so the camera follows the walker, not a fixed point.
-   const targets=people.targetsNear(cinematicPedestrian.x,cinematicPedestrian.z,12,42);
-   const tracked=targets.find(p=>p.distance<4)||targets.find(p=>p.crossing)||targets.find(p=>!p.standing)||cinematicPedestrian;
+   // Keep the selected person in view and track their current live position.
+   const targets=people.targetsNear(cinematicPedestrian.x,cinematicPedestrian.z,30,24);
+   const tracked=targets.find(p=>p.distance<2&&p.crossing)||targets.find(p=>p.distance<2&&!p.standing)||cinematicPedestrian;
    cinematicPedestrian=tracked;
-   ax=tracked.x;ay=1.15;az=tracked.z;
-   tx=tracked.x+tracked.dx*8+5;ty=4.2;tz=tracked.z+tracked.dz*8+7;
+   ax=tracked.x;ay=1.05;az=tracked.z;
+   const sideX=-tracked.dz,sideZ=tracked.dx;
+   tx=tracked.x+tracked.dx*5+sideX*7;ty=3.1;tz=tracked.z+tracked.dz*5+sideZ*7;
+  }else{
+   // If the crossing system has no active walker at this moment, show the populated
+   // pavement around the square instead of filming an empty patch of road.
+   ax=circle.x;ay=1.2;az=circle.z;
+   tx=circle.x-34;ty=5;tz=circle.z+28;
   }
  }
- camera.position.lerp(new THREE.Vector3(tx,ty,tz),.12);
+ camera.position.lerp(new THREE.Vector3(tx,ty,tz),.16);
  camera.lookAt(ax,ay,az);
 }
 const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);updateAutoCinematic();buildingChunker.update(camera);if(traffic){traffic.update(dt,camera);if(!drivenVehicle){const nearby=traffic.findNearbyParked(player.position.x,player.position.z,9.5);document.body.classList.toggle('near-car',!!nearby);if(nearby)vehicleActionButton.textContent='ENTER '+nearby.model.toUpperCase();else vehicleActionButton.textContent='GET CLOSER TO A CAR';}}if(roadProps)roadProps.update();if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
