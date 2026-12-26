@@ -9,7 +9,6 @@
 //   3 ultra     + screen-space ambient occlusion from the depth buffer (contact shadows under cars, eaves, kerbs)
 //
 // The scene is rendered once. AO reads the depth texture of that same render, so nothing is drawn twice.
-import { FullScreenQuad } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/Pass.js';
 
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -157,7 +156,15 @@ void main(){
 }`;
 
 export function createPostFX(THREE, renderer, camera, { mobile = false, onChange = () => {} } = {}) {
-  const quad = new FullScreenQuad();
+  // One oversized triangle covering the screen; no external helper module needed.
+  const quadGeo = new THREE.BufferGeometry();
+  quadGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  quadGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+  const quadMesh = new THREE.Mesh(quadGeo);
+  quadMesh.frustumCulled = false;
+  const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  quadScene.add(quadMesh);
+  const quad = { set material(m) { quadMesh.material = m; }, render(r) { r.render(quadScene, quadCam); } };
   const mat = (frag, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, defines, depthTest: false, depthWrite: false });
   const size = new THREE.Vector2();
   const half = THREE.HalfFloatType;
