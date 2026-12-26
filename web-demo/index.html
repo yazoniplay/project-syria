@@ -62,7 +62,7 @@ autoCinematicButton.addEventListener('click',()=>{
  if(!renderer.domElement.captureStream||!window.MediaRecorder){hint.textContent='This browser does not support in-game recording';return;}
  try{
   cinematicChunks=[];
-  const stream=renderer.domElement.captureStream(20);
+  const stream=renderer.domElement.captureStream(24);
   const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   cinematicRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
   cinematicRecorder.ondataavailable=e=>{if(e.data&&e.data.size)cinematicChunks.push(e.data);};
@@ -77,12 +77,12 @@ autoCinematicButton.addEventListener('click',()=>{
 });
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(HAZE.day,FOG_NEAR,FOG_FAR);
-const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,1800);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,2600);
 camera.position.set(-30,1.8,12);
 const isSmallScreen=matchMedia('(max-width: 800px)').matches;
 const renderer=new THREE.WebGLRenderer({antialias:!isSmallScreen,powerPreference:'high-performance'});
 // Keep fill-rate under control: high-DPI canvases were rendering 2–4x the needed pixels.
-renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?0.8:1.15));
+renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?1:1.25));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -1781,26 +1781,29 @@ function updatePlayer(dt){
 }
 function updateAutoCinematic(){
  if(!autoCinematic)return;
- // A wide, continuous tour of the whole Umayyad Square roundabout:
- // keep the circle, Saif monument, pedestrians and surrounding streets in frame.
+ // Every shot is a deliberate hard cut. Close details are mixed with wide geography shots.
  const center=roundaboutFountainCenter||toLocal(33.5131962,36.2774382);
  const shots=[
-  {t:0,p:[-118,92,142],a:[0,2,0]},
-  {t:10,p:[-150,76,28],a:[0,1,0]},
-  {t:20,p:[-82,34,-102],a:[8,1,0]},
-  {t:30,p:[92,23,-78],a:[-5,1,0]},
-  {t:40,p:[142,78,42],a:[0,2,0]},
-  {t:52,p:[-118,92,142],a:[0,2,0]}
+  {t:0, p:[-142,92,132], a:[0,2,0], f:62},       // full square + roundabout
+  {t:7, p:[-42,4.2,38], a:[-72,0,66], f:54},    // road surface and lane markings
+  {t:14,p:[24,10,22], a:[0,14,0], f:48},        // close Saif al-Dimashqi
+  {t:21,p:[48,3.8,-10], a:[12,1,-34], f:52},    // traffic passing the circle
+  {t:28,p:[-22,2.8,-43], a:[-48,0,-78], f:50},  // close road approach
+  {t:35,p:[-25,17,-20], a:[0,15,0], f:46},      // second Saif hero angle
+  {t:42,p:[72,5,46], a:[0,2,0], f:60},          // pedestrians, traffic and square
+  {t:50,p:[-4,132,8], a:[0,0,0], f:68},         // overhead full layout
+  {t:58,p:[-142,92,132], a:[0,2,0], f:62}       // final establishing shot
  ];
  const elapsed=(performance.now()-autoCinematicStart)/1000;
- if(elapsed>=52){finishCinematicRecording();return;}
- let i=0;while(i<shots.length-2&&elapsed>shots[i+1].t)i++;
- const a=shots[i],b=shots[i+1],u=THREE.MathUtils.clamp((elapsed-a.t)/(b.t-a.t),0,1),e=u*u*(3-2*u);
- const px=THREE.MathUtils.lerp(a.p[0],b.p[0],e),py=THREE.MathUtils.lerp(a.p[1],b.p[1],e),pz=THREE.MathUtils.lerp(a.p[2],b.p[2],e);
- const tx=THREE.MathUtils.lerp(a.a[0],b.a[0],e),ty=THREE.MathUtils.lerp(a.a[1],b.a[1],e),tz=THREE.MathUtils.lerp(a.a[2],b.a[2],e);
- camera.position.set(center.x+px,py,center.z+pz);
- camera.lookAt(center.x+tx,ty,center.z+tz);
+ if(elapsed>=65){finishCinematicRecording();return;}
+ let i=0;
+ while(i<shots.length-1&&elapsed>=shots[i+1].t)i++;
+ const shot=shots[i];
+ // Set the camera instantly at each boundary: no cross-fade or slow interpolation.
+ camera.position.set(center.x+shot.p[0],shot.p[1],center.z+shot.p[2]);
+ camera.fov=shot.f;camera.updateProjectionMatrix();
+ camera.lookAt(center.x+shot.a[0],shot.a[1],center.z+shot.a[2]);
 }
 const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);updateAutoCinematic();buildingChunker.update(camera);if(traffic){traffic.update(dt,camera);if(!drivenVehicle){const nearby=traffic.findNearbyParked(player.position.x,player.position.z,9.5);document.body.classList.toggle('near-car',!!nearby);if(nearby)vehicleActionButton.textContent='ENTER '+nearby.model.toUpperCase();else vehicleActionButton.textContent='GET CLOSER TO A CAR';}}if(roadProps)roadProps.update();if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?0.8:1.15))});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?1:1.25))});
 </script></body></html>
