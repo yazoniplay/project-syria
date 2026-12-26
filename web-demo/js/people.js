@@ -11,7 +11,7 @@ import { createCitizens } from './citizens.js';
 const WALK_SPEED = 1.15;      // m/s the studio Walk clip is authored for
 const STRIDE_PER_M = 2 * Math.PI / (WALK_SPEED * 1.1);   // Walk clip is 1.1 s per cycle
 
-export function createPeople(THREE, mergeGeometries, scene, { roads, circles, rand, renderer, net = null, groundY = .05, maxPeople = 1100, range = 140, nearMax = 6, nearRange = 16 }) {
+export function createPeople(THREE, mergeGeometries, scene, { roads, circles, rand, renderer, net = null, terrain = null, groundY = .05, maxPeople = 1100, range = 140, nearMax = 6, nearRange = 16 }) {
   const citizens = createCitizens(THREE, renderer);
   const archs = citizens.ARCHETYPES;
 
@@ -174,7 +174,7 @@ export function createPeople(THREE, mergeGeometries, scene, { roads, circles, ra
         a[o] = p.dz; a[o + 1] = 0; a[o + 2] = -p.dx; a[o + 3] = 0;
         a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0;
         a[o + 8] = p.dx; a[o + 9] = 0; a[o + 10] = p.dz; a[o + 11] = 0;
-        a[o + 12] = p.x; a[o + 13] = groundY + bob; a[o + 14] = p.z; a[o + 15] = 1;
+        a[o + 12] = p.x; a[o + 13] = groundY + bob + (terrain ? terrain(p.x, p.z) : 0); a[o + 14] = p.z; a[o + 15] = 1;
       }
     };
     for (const w of walkers) {
@@ -200,7 +200,7 @@ export function createPeople(THREE, mergeGeometries, scene, { roads, circles, ra
         for (const mesh of f.parts) {
           const a = mesh.instanceMatrix.array, o = i * 16;
           a[o] = it.dz; a[o + 1] = 0; a[o + 2] = -it.dx; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0;
-          a[o + 8] = it.dx; a[o + 9] = 0; a[o + 10] = it.dz; a[o + 11] = 0; a[o + 12] = it.x; a[o + 13] = groundY; a[o + 14] = it.z; a[o + 15] = 1;
+          a[o + 8] = it.dx; a[o + 9] = 0; a[o + 10] = it.dz; a[o + 11] = 0; a[o + 12] = it.x; a[o + 13] = groundY + (terrain ? terrain(it.x, it.z) : 0); a[o + 14] = it.z; a[o + 15] = 1;
           mesh.count = f.n; mesh.instanceMatrix.needsUpdate = true;
         }
         continue;
@@ -212,7 +212,7 @@ export function createPeople(THREE, mergeGeometries, scene, { roads, circles, ra
       }
       const rig = w.rig; keep.add(rig);
       rig.root.visible = true;
-      rig.root.position.set(it.x, groundY, it.z);
+      rig.root.position.set(it.x, groundY + (terrain ? terrain(it.x, it.z) : 0), it.z);
       rig.root.rotation.y = Math.atan2(it.dx, it.dz);
       playClip(rig, it.standing ? 'Idle' : 'Walk');
       rig.actions[rig.current].timeScale = it.standing ? 1 : w.v / WALK_SPEED;

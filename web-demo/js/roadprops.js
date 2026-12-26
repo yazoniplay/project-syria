@@ -23,7 +23,7 @@ function along(T, d) {
   return { x: T[0].x, z: T[0].z };
 }
 
-export function createRoadProps(THREE, mergeGeometries, scene, renderer, { net, sim, roads, groundY = GROUND }) {
+export function createRoadProps(THREE, mergeGeometries, scene, renderer, { net, sim, roads, terrain = null, groundY = GROUND }) {
   const studio = createStreetProps(THREE, renderer);
   studio.state.env = 'daylight';   // no studio floor glow pools
 
@@ -161,7 +161,7 @@ export function createRoadProps(THREE, mergeGeometries, scene, renderer, { net, 
   const tmpM = new THREE.Matrix4(), tmpP = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpPos = new THREE.Vector3();
   const euler = new THREE.Euler();
   const placeMatrix = (p, out) => {
-    tmpPos.set(p.x, (p.y ?? 0) + groundY, p.z);
+    tmpPos.set(p.x, (p.y ?? 0) + groundY + (terrain ? terrain(p.x, p.z) : 0), p.z);
     tmpQ.setFromEuler(euler.set(0, p.rotY, 0));
     tmpS.set(p.sx || 1, 1, 1);
     return out.compose(tmpPos, tmpQ, tmpS);

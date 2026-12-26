@@ -98,7 +98,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
   }
 
   // Ground under a point for this car: flat on the surface, following the underpass profile on the tunnel carriageways.
-  const levelAt = (car, x, z) => (car.lane && car.lane.under && terrain && terrain.under) ? -terrain.under(x, z) : 0;
+  const levelAt = (car, x, z) => (terrain && terrain.h ? terrain.h(x, z) : 0) + ((car.lane && car.lane.under && terrain && terrain.under) ? -terrain.under(x, z) : 0);
   const pose = (car, x, z, th) => {
     const half = (car.wb || 2.6) / 2, fx = Math.cos(th) * half, fz = Math.sin(th) * half;
     const yf = levelAt(car, x + fx, z + fz), yr = levelAt(car, x - fx, z - fz);
@@ -149,7 +149,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     if(!best)return null;
     const car=best.car;sim.remove(car);if(car.hero){car.hero.inst.obj.visible=false;car.hero=null;}
     const inst=fleet.instantiate(car.model,hex(car.color));
-    const obj=inst.obj;heroGroup.add(obj);obj.position.set(best.p.x,groundY,best.p.z);
+    const obj=inst.obj;heroGroup.add(obj);obj.position.set(best.p.x,groundY+(terrain&&terrain.h?terrain.h(best.p.x,best.p.z):0),best.p.z);
     const heading=best.p.heading;
     obj.rotation.y=Math.PI/2-heading;
     const doors=[];
@@ -171,7 +171,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     v.heading+=v.steer*(v.speed/Math.max(2.4,v.length*.72))*.62*dt;
     const nx=v.x+Math.cos(v.heading)*v.speed*dt,nz=v.z+Math.sin(v.heading)*v.speed*dt;
     if(!blocked(nx,nz,v.width*.72)){v.x=nx;v.z=nz;}else v.speed=0;
-    v.obj.position.set(v.x,groundY,v.z);v.obj.rotation.y=Math.PI/2-v.heading;
+    v.obj.position.set(v.x,groundY+(terrain&&terrain.h?terrain.h(v.x,v.z):0),v.z);v.obj.rotation.y=Math.PI/2-v.heading;
     const ds=Math.abs(v.speed)*dt;
     for(const w of v.inst.wheels)w.rotation.x+=ds/v.inst.wheelR*(v.speed<0?-1:1);
     for(const st of v.inst.steers)st.rotation.y=-v.steer*.48;
