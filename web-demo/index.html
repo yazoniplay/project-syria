@@ -62,7 +62,7 @@ autoCinematicButton.addEventListener('click',()=>{
  if(!renderer.domElement.captureStream||!window.MediaRecorder){hint.textContent='This browser does not support in-game recording';return;}
  try{
   cinematicChunks=[];
-  const stream=renderer.domElement.captureStream(30);
+  const stream=renderer.domElement.captureStream(20);
   const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   cinematicRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
   cinematicRecorder.ondataavailable=e=>{if(e.data&&e.data.size)cinematicChunks.push(e.data);};
@@ -82,7 +82,7 @@ camera.position.set(-30,1.8,12);
 const isSmallScreen=matchMedia('(max-width: 800px)').matches;
 const renderer=new THREE.WebGLRenderer({antialias:!isSmallScreen,powerPreference:'high-performance'});
 // Keep fill-rate under control: high-DPI canvases were rendering 2–4x the needed pixels.
-renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?1.0:1.35));
+renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?0.8:1.15));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -1652,7 +1652,7 @@ function buildLifeAndProps(){
   // The underpass carriageways carry traffic too. Cars on them follow the trench profile, so they really drive down the ramp and back up.
   const underRoads=tunnelRoadFeatures.filter(f=>f.tags.highway==='trunk').map(f=>({points:f.points,width:Math.max(7,(parseInt(f.tags.lanes,10)||2)*3.35),kind:'trunk',oneway:f.tags.oneway||'yes',under:true}));
   const terrain={under:(x,z)=>{if(!underpassPath)return 0;const pr=projectToPath({x,z},underpassPath);return pr.distance<20?underpassDepth(pr.t):0;}};
-  traffic=createTraffic(THREE,mergeGeometries,scene,{roads:roads.concat(underRoads),roundabout,rand:rng,terrain,groundY:.05,maxCars:700});
+  traffic=createTraffic(THREE,mergeGeometries,scene,{roads:roads.concat(underRoads),roundabout,rand:rng,terrain,groundY:.05,maxCars:260,density:.38,range:280});
   roadProps=createRoadProps(THREE,mergeGeometries,scene,renderer,{net:traffic.net,sim:traffic.sim,roads});
   const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
   people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,renderer,net:traffic.net,groundY:.03});
@@ -1781,33 +1781,26 @@ function updatePlayer(dt){
 }
 function updateAutoCinematic(){
  if(!autoCinematic)return;
- // 45-second in-engine tour centred on the real Saif al-Dimashqi monument.
- // Its world position is derived from the same OSM coordinate used to place the 3D model.
- const focus=toLocal(33.5131962,36.2774382);
+ // A wide, continuous tour of the whole Umayyad Square roundabout:
+ // keep the circle, Saif monument, pedestrians and surrounding streets in frame.
+ const center=roundaboutFountainCenter||toLocal(33.5131962,36.2774382);
  const shots=[
-  // Wide establishing view: the complete sword monument and the surrounding square.
-  {t:0,p:[-78,54,92],a:[0,19,0]},
-  // Push in toward the stained-glass centre of Saif.
-  {t:8,p:[-42,27,42],a:[0,19,0]},
-  // Street-level view with pedestrians and the monument rising behind them.
-  {t:16,p:[42,7,34],a:[12,3,3]},
-  // Traffic pass: frame moving cars on the roundabout with Saif in the background.
-  {t:24,p:[66,15,-28],a:[-8,8,2]},
-  // Elevated orbit revealing the full monument, square, people and traffic.
-  {t:33,p:[18,43,-68],a:[0,18,0]},
-  // Pull back to a final wide hero shot.
-  {t:45,p:[-78,54,92],a:[0,19,0]}
+  {t:0,p:[-118,92,142],a:[0,2,0]},
+  {t:10,p:[-150,76,28],a:[0,1,0]},
+  {t:20,p:[-82,34,-102],a:[8,1,0]},
+  {t:30,p:[92,23,-78],a:[-5,1,0]},
+  {t:40,p:[142,78,42],a:[0,2,0]},
+  {t:52,p:[-118,92,142],a:[0,2,0]}
  ];
  const elapsed=(performance.now()-autoCinematicStart)/1000;
- if(elapsed>=45){
-  finishCinematicRecording();return;
- }
+ if(elapsed>=52){finishCinematicRecording();return;}
  let i=0;while(i<shots.length-2&&elapsed>shots[i+1].t)i++;
  const a=shots[i],b=shots[i+1],u=THREE.MathUtils.clamp((elapsed-a.t)/(b.t-a.t),0,1),e=u*u*(3-2*u);
  const px=THREE.MathUtils.lerp(a.p[0],b.p[0],e),py=THREE.MathUtils.lerp(a.p[1],b.p[1],e),pz=THREE.MathUtils.lerp(a.p[2],b.p[2],e);
  const tx=THREE.MathUtils.lerp(a.a[0],b.a[0],e),ty=THREE.MathUtils.lerp(a.a[1],b.a[1],e),tz=THREE.MathUtils.lerp(a.a[2],b.a[2],e);
- camera.position.set(focus.x+px,py,focus.z+pz);camera.lookAt(focus.x+tx,ty,focus.z+tz);
+ camera.position.set(center.x+px,py,center.z+pz);
+ camera.lookAt(center.x+tx,ty,center.z+tz);
 }
 const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);updateAutoCinematic();buildingChunker.update(camera);if(traffic){traffic.update(dt,camera);if(!drivenVehicle){const nearby=traffic.findNearbyParked(player.position.x,player.position.z,9.5);document.body.classList.toggle('near-car',!!nearby);if(nearby)vehicleActionButton.textContent='ENTER '+nearby.model.toUpperCase();else vehicleActionButton.textContent='GET CLOSER TO A CAR';}}if(roadProps)roadProps.update();if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?0.8:1.15))});
 </script></body></html>
