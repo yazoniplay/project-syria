@@ -1429,7 +1429,6 @@ async function load(){
       else if(p.landuse==='grass')addLandPolygon(f,'grass');
       else if(p.landuse==='residential')addLandPolygon(f,'residential');
       else if(p.natural==='scrub'||p.natural==='wood'||p.natural==='heath')addLandPolygon(f,'grass');
-      else if(p.natural==='water'&&p.water!=='river')addLandPolygon(f,'water');
     }
     // Overture footprints (satellite-derived, far denser and better registered than the sparse OSM ones) replace the
     // generic OSM boxes; named / tagged OSM buildings are kept, and anything on a hand-built landmark is skipped.
@@ -1466,7 +1465,6 @@ async function load(){
       else if(p.highway&&p.highway!=='traffic_signals'&&p.highway!=='bus_stop'&&p.highway!=='speed_camera')addRoadFeature(f);
       else if(p.amenity==='fountain'&&g?.type==='Point'){const [lon,lat]=g.coordinates;fountainPoints.push(toLocal(lat,lon));}
       else if(p.natural==='tree'&&g?.type==='Point'){const [lon,lat]=g.coordinates;const q=toLocal(lat,lon);addTree(q.x,q.z,1);}
-      else if(p.natural==='water'&&p.water!=='river')addWaterway(f);
     }
     plantStreetTrees();
     await Promise.all([buildVegetation(),buildParkShrubs(),buildGardenFlowers(),loadPBRTextures()]);

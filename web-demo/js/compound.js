@@ -120,20 +120,6 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
     box(g, 4, 6, 12, 40, 7, -60, glassGreen);                                                      // glazed roof strip
     // watch-towers at the stage ends
     for (const x of [-21, 15]) box(g, 3.2, 8, 3.2, x, 0, -36, paleStone);
-    // tennis courts
-    const court = canvasTex(THREE, 512, 256, (c, w, h) => {
-      c.fillStyle = '#3f8c58'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#2b5fb4'; c.fillRect(54, 36, w - 108, h - 72);
-      c.strokeStyle = '#f3f3ee'; c.lineWidth = 3;
-      c.strokeRect(54, 36, w - 108, h - 72); c.strokeRect(54, 62, w - 108, h - 124);
-      c.beginPath(); c.moveTo(w / 2, 36); c.lineTo(w / 2, h - 36); c.moveTo(154, 62); c.lineTo(154, h - 62); c.moveTo(w - 154, 62); c.lineTo(w - 154, h - 62); c.moveTo(154, h / 2); c.lineTo(w - 154, h / 2); c.stroke();
-    });
-    const courtMat = M(0xffffff, .9, { map: court });
-    for (const [z, x] of [[-42, 80], [-15, 80], [6, 80]]) {
-      const p = flat(g, new THREE.PlaneGeometry(44, 22), courtMat, .06); p.position.set(x, .06, z);
-      box(g, .12, 1.0, 20, x, .06, z, dark).position.x = x;            // net
-      for (const e of [-22, 22]) for (const dz of [-11, 11]) box(g, .15, 4.5, .15, x + e, 0, z + dz, dark);   // fence posts
-    }
     // south complex: white-roofed pavilions
     const wr = roofWhite;
     const pav = [[-22, 38, 18, 4.2, 14, .1], [-3, 46, 16, 3.6, 12, -.2], [12, 36, 14, 3.4, 22, .3], [30, 44, 22, 4.5, 14, 0], [-30, 52, 12, 3.2, 10, .2], [8, 54, 24, 3.4, 10, 0]];
