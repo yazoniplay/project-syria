@@ -1448,11 +1448,16 @@ async function load(){
       for(const line of lines){const p=line.map(([lon,lat])=>toLocal(lat,lon));for(let i=1;i<p.length;i++){const seg={ax:p[i-1].x,az:p[i-1].z,bx:p[i].x,bz:p[i].z,hw};
         for(let cx=Math.floor((Math.min(seg.ax,seg.bx)-hw)/CELL);cx<=Math.floor((Math.max(seg.ax,seg.bx)+hw)/CELL);cx++)for(let cz=Math.floor((Math.min(seg.az,seg.bz)-hw)/CELL);cz<=Math.floor((Math.max(seg.az,seg.bz)+hw)/CELL);cz++){const k=cx+','+cz;(corridor.get(k)||corridor.set(k,[]).get(k)).push(seg);}}}
     }
-    const onRoad=(x,z)=>{const list=corridor.get(cellKey(x,z));if(!list)return false;for(const s of list){const dx=s.bx-s.ax,dz=s.bz-s.az,l2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((x-s.ax)*dx+(z-s.az)*dz)/l2));if(Math.hypot(x-s.ax-dx*t,z-s.az-dz*t)<s.hw)return true;}return false;};
+    const onRoad=(x,z)=>{const list=corridor.get(cellKey(x,z));if(!list)return false;for(const s of list){const dx=s.bx-s.ax,dz=s.bz-s.az,l2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((x-s.ax)*dx+(z-s.az)*dz)/l2));if(Math.hypot(x-s.ax-dx*t,z-s.az-dz*t)<s.hw+.5)return true;}return false;};
+    // Share of a footprint that lies on a carriageway (plus a half-metre verge): boundary samples and interior samples.
+    const inPoly=(poly,x,z)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a.z>z)!==(b.z>z)&&x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x)c=!c;}return c;};
     const roadShare=f=>{const ring=buildingRings(f.geometry)[0];if(!ring||ring.length<3)return 0;const p=ring.map(([lon,lat])=>toLocal(lat,lon));let n=0,hit=0;
-      for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],steps=Math.max(1,Math.round(Math.hypot(b.x-a.x,b.z-a.z)/2.5));for(let k=0;k<steps;k++){n++;if(onRoad(a.x+(b.x-a.x)*k/steps,a.z+(b.z-a.z)*k/steps))hit++;}}
-      let cx=0,cz=0;for(const q of p){cx+=q.x/p.length;cz+=q.z/p.length;}n++;if(onRoad(cx,cz))hit++;return hit/n;};
-    const keptBuildings=buildingFeatures.filter(f=>roadShare(f)<.1);
+      for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],steps=Math.max(1,Math.round(Math.hypot(b.x-a.x,b.z-a.z)/2));for(let k=0;k<steps;k++){n++;if(onRoad(a.x+(b.x-a.x)*k/steps,a.z+(b.z-a.z)*k/steps))hit++;}}
+      let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const q of p){x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);z0=Math.min(z0,q.z);z1=Math.max(z1,q.z);}
+      const step=Math.max(2,Math.sqrt((x1-x0)*(z1-z0)/600));let m=0,mh=0;
+      for(let x=x0+step/2;x<x1;x+=step)for(let z=z0+step/2;z<z1;z+=step){if(!inPoly(p,x,z))continue;m++;if(onRoad(x,z))mh++;}
+      return Math.max(n?hit/n:0,m?mh/m:0);};
+    const keptBuildings=buildingFeatures.filter(f=>roadShare(f)<.03);
     console.info('buildings on roads removed:',buildingFeatures.length-keptBuildings.length);
     buildingFeatures.length=0;buildingFeatures.push(...keptBuildings);
     buildingFeatures.sort((a,b)=>rankBuildingGeometry(a)-rankBuildingGeometry(b));
