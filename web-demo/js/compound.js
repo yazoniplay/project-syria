@@ -30,7 +30,6 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   const stone = M(0xd8d1c1, .86), paleStone = M(0xe6e0d2, .8), roofConc = M(0xc9c5bb, .95), roofWhite = M(0xf1f0eb, .9);
   const dark = M(0x2d2f31, .8), terracotta = M(0xb2572f, .9), glassGreen = M(0x4f8d86, .2, { metalness: .3 });
   const asphalt = M(0x3b3d40, .95);
-  const waterMat = M(0x1f6a68, .15, { metalness: .15 });
   const poolMat = M(0x2fb6a3, .12, { metalness: .1 });
 
   const paving = canvasTex(THREE, 256, 256, (g, w, h) => {
@@ -133,8 +132,6 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   // Outlines traced on the overview photo (3 px/m, circle centre at pixel (560,1250), same registration as the
   // OSM roads). Crop pixels -> photo-frame metres: u = (px - 560) / 3, v = (py - 750) / 3.
   const T = pts => pts.map(([x, y]) => [(x - 560) / 3, (y - 750) / 3]);
-  const LAWN = T([[352, 488], [385, 505], [400, 540], [401, 590], [386, 640], [356, 690], [321, 716], [281, 736], [246, 736], [241, 682], [251, 640], [281, 600], [311, 560], [331, 520]]);
-  const CHANNEL = T([[345, 405], [300, 435], [250, 480], [205, 545], [175, 620], [158, 700], [155, 790]]);
   const PROMENADE = T([[375, 440], [330, 462], [285, 500], [248, 555], [228, 620], [220, 690], [222, 760]]);
   const BUILDING = T([[200, 162], [248, 192], [294, 350], [288, 385], [238, 440], [165, 493], [120, 488], [60, 455], [30, 435], [60, 380], [100, 330], [150, 260]]);
   const pip = (poly, u, v) => { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > v) !== (yj > v) && u < (xj - xi) * (v - yi) / (yj - yi) + xi) ins = !ins; } return ins; };
@@ -155,19 +152,9 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
 
   const park = new THREE.Group(); park.position.y = groundY; frame.add(park); all.push(park);
   {
-    const g = park, chan = smooth(CHANNEL), prom = smooth(PROMENADE);
+    const g = park, prom = smooth(PROMENADE);
     const pavingM = paving.clone(); pavingM.needsUpdate = true; pavingM.repeat.set(.12, .12);
     ribbon(g, prom, 15, M(0xffffff, .95, { map: pavingM }), .09);
-    const lawnTex = lawn('#8b8a4c', 1); lawnTex.repeat.set(.1, .1);
-    flat(g, new THREE.ShapeGeometry(shapeOf(LAWN)), M(0xffffff, 1, { map: lawnTex, side: THREE.DoubleSide }), .12);
-    // railing along the circle-side edge of the lawn
-    const post = new THREE.CylinderGeometry(.04, .04, 1, 5), posts = [];
-    for (let i = 2; i < 9; i++) { const [ax, az] = LAWN[i], [bx, bz] = LAWN[i + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2.2)); for (let k = 0; k < n; k++) posts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]); }
-    const im = new THREE.InstancedMesh(post, dark, posts.length), m4 = new THREE.Matrix4();
-    posts.forEach(([x, z], i) => { m4.makeTranslation(x, .6, z); im.setMatrixAt(i, m4); }); g.add(im);
-    // channel: concrete edges then water
-    ribbon(g, chan, 13.6, M(0xb8b3a7, .9), .1);
-    ribbon(g, chan, 10.8, waterMat, .14);
   }
   const curved = new THREE.Group(); curved.position.y = groundY; frame.add(curved); all.push(curved);
   {
@@ -191,25 +178,9 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
   const replaces = (px, pz) => {
     const u = px * cs - pz * sn, v = px * sn + pz * cs;            // world -> photo frame
     if (u > -68 && u < 97 && v > -313 && v < -147) return true;    // compound
-    return pip(BUILDING, u, v) || pip(LAWN, u, v) || distLine(CHANNEL, u, v) < 9 || distLine(PROMENADE, u, v) < 9;
+    return pip(BUILDING, u, v) || distLine(PROMENADE, u, v) < 9;
   };
-  // OSM draws roads where the lawn and channel actually are
-  const clipRoad = pts => {
-    const out = []; let cur = [];
-    const dense = [];
-    for (let i = 0; i < pts.length; i++) {
-      dense.push(pts[i]);
-      if (i + 1 < pts.length) {
-        const a = pts[i], b = pts[i + 1], n = Math.floor(Math.hypot(b.x - a.x, b.z - a.z) / 4);
-        for (let k = 1; k <= n; k++) dense.push({ x: a.x + (b.x - a.x) * k / (n + 1), z: a.z + (b.z - a.z) * k / (n + 1) });
-      }
-    }
-    for (const p of dense) {
-      const u = p.x * cs - p.z * sn, v = p.x * sn + p.z * cs;
-      if (pip(LAWN, u, v) || distLine(CHANNEL, u, v) < 4) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p);
-    }
-    if (cur.length > 1) out.push(cur);
-    return out;
-  };
+  // the traced lawn and channel are gone, so mapped roads are drawn whole
+  const clipRoad = pts => [pts];
   return { groups: all, replaces, clipRoad };
 }
