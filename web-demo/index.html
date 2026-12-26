@@ -1781,19 +1781,25 @@ function updatePlayer(dt){
 }
 function updateAutoCinematic(){
  if(!autoCinematic)return;
- // A 32-second, fully in-engine camera tour around the loaded Umayyad Square.
- // Coordinates are relative to the live roundabout centre, so it follows the actual map tile.
- const focus=roundaboutFountainCenter||{x:0,z:0};
+ // 45-second in-engine tour centred on the real Saif al-Dimashqi monument.
+ // Its world position is derived from the same OSM coordinate used to place the 3D model.
+ const focus=toLocal(33.5131962,36.2774382);
  const shots=[
-  {t:0,p:[-88,38,76],a:[0,7,0]},
-  {t:6,p:[-54,20,42],a:[0,5,0]},
-  {t:12,p:[48,17,56],a:[0,6,0]},
-  {t:18,p:[76,30,-32],a:[0,9,0]},
-  {t:24,p:[18,13,-48],a:[0,5,0]},
-  {t:32,p:[-88,38,76],a:[0,7,0]}
+  // Wide establishing view: the complete sword monument and the surrounding square.
+  {t:0,p:[-78,54,92],a:[0,19,0]},
+  // Push in toward the stained-glass centre of Saif.
+  {t:8,p:[-42,27,42],a:[0,19,0]},
+  // Street-level view with pedestrians and the monument rising behind them.
+  {t:16,p:[42,7,34],a:[focus.x+12,3,focus.z+3]},
+  // Traffic pass: frame moving cars on the roundabout with Saif in the background.
+  {t:24,p:[66,15,-28],a:[focus.x-8,8,focus.z+2]},
+  // Elevated orbit revealing the full monument, square, people and traffic.
+  {t:33,p:[18,43,-68],a:[0,18,0]},
+  // Pull back to a final wide hero shot.
+  {t:45,p:[-78,54,92],a:[0,19,0]}
  ];
  const elapsed=(performance.now()-autoCinematicStart)/1000;
- if(elapsed>=32){
+ if(elapsed>=45){
   finishCinematicRecording();return;
  }
  let i=0;while(i<shots.length-2&&elapsed>shots[i+1].t)i++;
