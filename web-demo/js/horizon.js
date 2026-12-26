@@ -11,8 +11,9 @@
 import * as THREE from 'three';
 
 export const HAZE = { day: 0xd8cfbd, night: 0x111a28 };
-export const FOG_NEAR = 550;
-export const FOG_FAR = 18000;
+// Exponential atmospheric depth fog keeps distant terrain readable instead of washing it out
+// with a hard linear fade. Density is deliberately low for the long Damascus sightlines.
+export const FOG_DENSITY = 0.000018;
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -322,7 +323,7 @@ export function createHorizon({ sunPosition }) {
   const camera = new THREE.PerspectiveCamera(68, 1, 30, 40000);
   const sky = makeSkyTexture();
   scene.background = sky;
-  scene.fog = new THREE.Fog(HAZE.day, FOG_NEAR, FOG_FAR);
+  scene.fog = new THREE.FogExp2(HAZE.day, FOG_DENSITY);
 
   const hemi = new THREE.HemisphereLight(0xe0edfa, 0x8a7d68, 1.5);
   const sun = new THREE.DirectionalLight(0xffe6c6, 2.3);
