@@ -11,8 +11,8 @@
 import * as THREE from 'three';
 
 export const HAZE = { day: 0xd8cfbd, night: 0x111a28 };
-export const FOG_NEAR = 100;
-export const FOG_FAR = 9500;
+export const FOG_NEAR = 550;
+export const FOG_FAR = 18000;
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -67,7 +67,7 @@ function makeSkyTexture() {
 // ---- Mount Qasioun -----------------------------------------------------------------------------
 // Local axes follow the main scene: x is east, z is south, so north distance u = -z.
 // Qasioun lies north and slightly east of Umayyad Square and rises about 450 m above the city.
-const MOUNTAIN = { xMin: -7000, xMax: 8000, zNear: -1800, zFar: -10000, cols: 300, rows: 160 };
+const MOUNTAIN = { xMin: -7000, xMax: 8000, zNear: -1800, zFar: -10000, cols: 420, rows: 220 };
 
 function qasiounHeight(east, north) {
   const crestNorth = 3950 + Math.sin(east * .00042 + .6) * 420 + east * .045;
