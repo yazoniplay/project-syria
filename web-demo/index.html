@@ -51,6 +51,8 @@ import { createSaif } from './js/saif.js';
 import { createRoadProps } from './js/roadprops.js';
 import { createSpray } from './js/fountain-spray.js';
 import { createPostFX } from './js/postfx.js';
+import { loadTerrain } from './js/terrain.js';
+import { drapeScene } from './js/drape.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const cinematicToggle=document.querySelector('#cinematicToggle'),autoCinematicButton=document.querySelector('#autoCinematic');
 let autoCinematic=false,autoCinematicStart=0,cinematicRecorder=null,cinematicChunks=[];
@@ -143,6 +145,10 @@ const ground=new THREE.Mesh(groundGeo,new THREE.MeshStandardMaterial({vertexColo
 const origin={lat:33.51380,lon:36.27658};const bounds={south:33.5078,west:36.2700,north:33.5185,east:36.2850};
 const toLocal=(lat,lon)=>({x:(lon-origin.lon)*111320*Math.cos(origin.lat*Math.PI/180),z:-(lat-origin.lat)*111320});
 function baseGroundY(x,z){return -.12;}
+// Real elevation (relative to the middle of Umayyad Square). Geometry is built flat and draped over it once built.
+const terrainData=await loadTerrain();const terrainH=terrainData.heightAt;
+const groundHeight=(x,z)=>baseGroundY(x,z)+terrainH(x,z);
+{const addJet=spray.addJet;spray.addJet=o=>addJet({...o,y:(o.y??.2)+terrainH(o.x,o.z)});}
 function makeSurfaceTexture(base,seed){
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
   const ctx=canvas.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,256);
@@ -341,11 +347,12 @@ const lampQueue=[];
 function addStreetLamp(x,z,yaw=0,check=false){lampQueue.push({x,z,yaw,check});}
 function placeStreetLamp(x,z,yaw=0){
   if(lampCount>=lampPoleInstances.instanceMatrix.count)return;
-  _dummy.position.set(x,3.4,z);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampPoleInstances.setMatrixAt(lampPoleInstances.count++,_dummy.matrix);
-  _dummy.position.set(x+Math.cos(yaw)*.72,6.55,z-Math.sin(yaw)*.72);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampArmInstances.setMatrixAt(lampArmInstances.count++,_dummy.matrix);
-  _dummy.position.set(x+Math.cos(yaw)*1.42,6.42,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampHeadInstances.setMatrixAt(lampHeadInstances.count++,_dummy.matrix);
-  _dummy.position.set(x+Math.cos(yaw)*1.42,6.29,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampGlowInstances.setMatrixAt(lampGlowInstances.count++,_dummy.matrix);
-  if(streetLampLightCount<16){const light=new THREE.PointLight(0xffc47a,0,34,1.6);light.position.set(x+Math.cos(yaw)*1.4,6.1,z-Math.sin(yaw)*1.4);light.userData.nightIntensity=3.4;scene.add(light);nightLights.push(light);streetLampLightCount++;}
+  const gy=terrainH(x,z);
+  _dummy.position.set(x,3.4+gy,z);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampPoleInstances.setMatrixAt(lampPoleInstances.count++,_dummy.matrix);
+  _dummy.position.set(x+Math.cos(yaw)*.72,6.55+gy,z-Math.sin(yaw)*.72);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampArmInstances.setMatrixAt(lampArmInstances.count++,_dummy.matrix);
+  _dummy.position.set(x+Math.cos(yaw)*1.42,6.42+gy,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampHeadInstances.setMatrixAt(lampHeadInstances.count++,_dummy.matrix);
+  _dummy.position.set(x+Math.cos(yaw)*1.42,6.29+gy,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampGlowInstances.setMatrixAt(lampGlowInstances.count++,_dummy.matrix);
+  if(streetLampLightCount<16){const light=new THREE.PointLight(0xffc47a,0,34,1.6);light.position.set(x+Math.cos(yaw)*1.4,6.1+gy,z-Math.sin(yaw)*1.4);light.userData.nightIntensity=3.4;scene.add(light);nightLights.push(light);streetLampLightCount++;}
   lampCount++;
 }
 const tankBody=new THREE.InstancedMesh(new THREE.CylinderGeometry(.62,.68,1.25,8),new THREE.MeshStandardMaterial({color:0x687d83,roughness:.72}),5000);
@@ -1528,7 +1535,7 @@ async function load(){
     addRoundaboutDetails();
     // Close multi-road junctions before batching to avoid visible holes at crossings.
     addJunctionPatches();
-    scene.add(spray.build());
+    {const sprayMesh=spray.build();sprayMesh.userData.noDrape=true;scene.add(sprayMesh);}
     // Merge static geometry into a handful of meshes. This cuts thousands of
     // individual building draw calls down to one per facade material on mobile.
     for(let i=0;i<buildingBatches.length;i++){
@@ -1548,6 +1555,12 @@ async function load(){
       const merged=mergeGeometries(waterBatches,false);
       if(merged){merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,landMaterials.water);mesh.receiveShadow=true;scene.add(mesh);}
     }
+    // Ground layers sit a few centimetres apart. Once draped, differently triangulated layers could trade places at
+    // distance, so their order is also enforced with a depth offset (more negative = drawn on top).
+    {const layer=(m,units)=>{if(m){m.polygonOffset=true;m.polygonOffsetFactor=units;m.polygonOffsetUnits=units;}};
+      for(const m of [...Object.values(landMaterials),...bedMaterials])layer(m,-1);
+      layer(roadMat,-2);layer(sidewalkMat,-3);layer(curbMat,-3);layer(markingMat,-4);}
+    {const ds=drapeScene(THREE,scene,terrainH);console.info('terrain draped:',JSON.stringify(ds),JSON.stringify(terrainData.stats));}
     tankBody.instanceMatrix.needsUpdate=true;tankTop.instanceMatrix.needsUpdate=true;
     windowInstances.instanceMatrix.needsUpdate=true;frameInstances.instanceMatrix.needsUpdate=true;balconyInstances.instanceMatrix.needsUpdate=true;railInstances.instanceMatrix.needsUpdate=true;
     {
@@ -1654,19 +1667,19 @@ function buildLifeAndProps(){
   const roads=allRoadLines.filter(r=>r.oneway!=='roundabout');
   // The underpass carriageways carry traffic too. Cars on them follow the trench profile, so they really drive down the ramp and back up.
   const underRoads=tunnelRoadFeatures.filter(f=>f.tags.highway==='trunk').map(f=>({points:f.points,width:Math.max(7,(parseInt(f.tags.lanes,10)||2)*3.35),kind:'trunk',oneway:f.tags.oneway||'yes',under:true}));
-  const terrain={under:(x,z)=>{if(!underpassPath)return 0;const pr=projectToPath({x,z},underpassPath);return pr.distance<20?underpassDepth(pr.t):0;}};
+  const terrain={h:terrainH,under:(x,z)=>{if(!underpassPath)return 0;const pr=projectToPath({x,z},underpassPath);return pr.distance<20?underpassDepth(pr.t):0;}};
   traffic=createTraffic(THREE,mergeGeometries,scene,{roads:roads.concat(underRoads),roundabout,rand:rng,terrain,groundY:.05,maxCars:260,density:.38,range:280});
-  roadProps=createRoadProps(THREE,mergeGeometries,scene,renderer,{net:traffic.net,sim:traffic.sim,roads});
+  roadProps=createRoadProps(THREE,mergeGeometries,scene,renderer,{net:traffic.net,sim:traffic.sim,roads,terrain:terrainH});
   const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
-  people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,renderer,net:traffic.net,groundY:.03});
+  people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,renderer,net:traffic.net,terrain:terrainH,groundY:.03});
   // Syrian flag on a tall pole in open ground near the square.
   const flagSpot=findOpenSpot({cx:c.x,cz:c.z,minR:70,maxR:240,roadClear:9,bldClear:14,prefer:-Math.PI/2,weight:12});
-  if(flagSpot)flagProps.push(createFlag(THREE,scene,{x:flagSpot.x,y:baseGroundY(flagSpot.x,flagSpot.z),z:flagSpot.z,poleHeight:32,width:10.5,windYaw:.5}));
+  if(flagSpot)flagProps.push(createFlag(THREE,scene,{x:flagSpot.x,y:groundHeight(flagSpot.x,flagSpot.z),z:flagSpot.z,poleHeight:32,width:10.5,windYaw:.5}));
   // A smaller flag on the Opera House roof.
-  flagProps.push(createFlag(THREE,scene,{x:188,y:14.6,z:176,poleHeight:11,width:4.2,windYaw:.4}));
+  flagProps.push(createFlag(THREE,scene,{x:188,y:14.6+terrainH(188,176),z:176,poleHeight:11,width:4.2,windYaw:.4}));
   // LED advertising screen west of the circle, facing it.
   const adSpot=findOpenSpot({cx:c.x,cz:c.z,minR:62,maxR:200,roadClear:6,bldClear:12,prefer:Math.PI,weight:25});
-  if(adSpot)billboard=createBillboard(THREE,scene,{x:adSpot.x,z:adSpot.z,faceX:c.x,faceZ:c.z,groundY:baseGroundY(adSpot.x,adSpot.z)});
+  if(adSpot)billboard=createBillboard(THREE,scene,{x:adSpot.x,z:adSpot.z,faceX:c.x,faceZ:c.z,groundY:groundHeight(adSpot.x,adSpot.z)});
   console.info('life:',traffic.carCount,'cars',traffic.laneCount,'lanes',people.count,'people','flag',flagSpot,'billboard',adSpot);
 }
 function setNightMode(enabled){nightMode=enabled;if(traffic)traffic.setNight(enabled);sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;circleLampMat.emissiveIntensity=enabled?4:.5;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;poolWaterMat.emissive.setHex(enabled?0x123c48:0x0b2a30);poolWaterMat.emissiveIntensity=enabled?.22:.05;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';fx.setNight(enabled);}
@@ -1683,7 +1696,7 @@ function bindHold(button,set){button.addEventListener('pointerdown',e=>{e.preven
 bindHold(gasButton,v=>gasTouch=v);bindHold(brakeButton,v=>brakeTouch=v);
 function toggleVehicle(){
  if(vehicleActionBusy||!traffic)return;
- if(drivenVehicle){vehicleActionBusy=true;const v=drivenVehicle;v.setDoor(true);setTimeout(()=>{const p=traffic.releaseDrivenVehicle(v);const ex=p.x+Math.cos(p.heading)*2.1,ez=p.z-Math.sin(p.heading)*2.1;player.position.set(ex,baseGroundY(ex,ez),ez);player.visible=true;drivenVehicle=null;document.body.classList.remove('driving');vehicleActionButton.textContent='ENTER VEHICLE · E';vehicleActionBusy=false;},420);return;}
+ if(drivenVehicle){vehicleActionBusy=true;const v=drivenVehicle;v.setDoor(true);setTimeout(()=>{const p=traffic.releaseDrivenVehicle(v);const ex=p.x+Math.cos(p.heading)*2.1,ez=p.z-Math.sin(p.heading)*2.1;player.position.set(ex,groundHeight(ex,ez),ez);player.visible=true;drivenVehicle=null;document.body.classList.remove('driving');vehicleActionButton.textContent='ENTER VEHICLE · E';vehicleActionBusy=false;},420);return;}
  const v=traffic.enterNearestParked(player.position.x,player.position.z,9.5);if(!v){hint.textContent='Walk closer to a parked car to enter it';setTimeout(()=>{if(!drivenVehicle)hint.textContent='';},2200);return;}drivenVehicle=v;player.visible=false;setCameraMode(false);document.body.classList.add('driving');vehicleActionButton.textContent='EXIT VEHICLE · E';v.setDoor(true);setTimeout(()=>{if(drivenVehicle===v)v.setDoor(false);},550);
 }
 vehicleActionButton.addEventListener('click',toggleVehicle);
@@ -1693,7 +1706,7 @@ sprintButton.addEventListener('pointerdown',e=>{e.preventDefault();sprintTouch=t
 const releaseSprint=()=>{sprintTouch=false;};sprintButton.addEventListener('pointerup',releaseSprint);sprintButton.addEventListener('pointercancel',releaseSprint);sprintButton.addEventListener('lostpointercapture',releaseSprint);
 flyDownButton.addEventListener('pointerdown',e=>{e.preventDefault();flyDownTouch=true;flyDownButton.setPointerCapture(e.pointerId);});
 const releaseFlyDown=()=>{flyDownTouch=false;};flyDownButton.addEventListener('pointerup',releaseFlyDown);flyDownButton.addEventListener('pointercancel',releaseFlyDown);flyDownButton.addEventListener('lostpointercapture',releaseFlyDown);
-const player=new THREE.Group();player.position.set(-30,baseGroundY(-30,12),12);scene.add(player);
+const player=new THREE.Group();player.position.set(-30,groundHeight(-30,12),12);scene.add(player);
 const playerModel=new THREE.Group();player.add(playerModel);
 const skin=new THREE.MeshStandardMaterial({color:0xb9825e,roughness:.88});
 const shirt=new THREE.MeshStandardMaterial({color:0x263e50,roughness:.94});
@@ -1749,7 +1762,7 @@ function blockedAt(x,z,radius=playerRadius){
  return false;
 }
 function updatePlayer(dt){
- if(drivenVehicle){const throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0)+(gasTouch?1:0)-(brakeTouch?1:0);const steering=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;traffic.updateDrivenVehicle(drivenVehicle,dt,{throttle:THREE.MathUtils.clamp(throttle,-1,1),steering:THREE.MathUtils.clamp(steering,-1,1),blocked:(x,z,r)=>blockedAt(x,z,r)});yaw=-drivenVehicle.heading-Math.PI/2;const target=new THREE.Vector3(drivenVehicle.x,baseGroundY(drivenVehicle.x,drivenVehicle.z)+1.2,drivenVehicle.z);const back=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));const desired=target.clone().addScaledVector(back,7.2).add(new THREE.Vector3(0,3,0));camera.position.lerp(desired,1-Math.exp(-dt*7));camera.lookAt(target);return;}
+ if(drivenVehicle){const throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0)+(gasTouch?1:0)-(brakeTouch?1:0);const steering=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;traffic.updateDrivenVehicle(drivenVehicle,dt,{throttle:THREE.MathUtils.clamp(throttle,-1,1),steering:THREE.MathUtils.clamp(steering,-1,1),blocked:(x,z,r)=>blockedAt(x,z,r)});yaw=-drivenVehicle.heading-Math.PI/2;const target=new THREE.Vector3(drivenVehicle.x,groundHeight(drivenVehicle.x,drivenVehicle.z)+1.2,drivenVehicle.z);const back=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));const desired=target.clone().addScaledVector(back,7.2).add(new THREE.Vector3(0,3,0));camera.position.lerp(desired,1-Math.exp(-dt*7));camera.lookAt(target);return;}
  const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y,s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;
  forward.set(-Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,-Math.sin(yaw));
  const moveX=right.x*s+forward.x*f,moveZ=right.z*s+forward.z*f,len=Math.hypot(moveX,moveZ)||1,scale=Math.hypot(moveX,moveZ)>1?1/len:1;
@@ -1758,7 +1771,7 @@ function updatePlayer(dt){
  const dx=moveX*scale*moveSpeed*dt,dz=moveZ*scale*moveSpeed*dt;
  if(!blockedAt(player.position.x+dx,player.position.z))player.position.x+=dx;
  if(!blockedAt(player.position.x,player.position.z+dz))player.position.z+=dz;
- const floor=baseGroundY(player.position.x,player.position.z);
+ const floor=groundHeight(player.position.x,player.position.z);
  if(flying){
   const vertical=(keys.Space||flyUpTouch?1:0)-(keys.ControlLeft||keys.ControlRight||flyDownTouch?1:0);
   playerVelocity.y=vertical*flySpeed;
