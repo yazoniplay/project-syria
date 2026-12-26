@@ -164,9 +164,11 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     const accel=throttle>=0?13:18;
     if(Math.abs(throttle)>.03)v.speed+=throttle*accel*dt;else v.speed*=Math.exp(-1.25*dt);
     v.speed=THREE.MathUtils.clamp(v.speed,-9,31);
-    const targetSteer=steering*Math.min(1,Math.abs(v.speed)/3);
-    v.steer+=(targetSteer-v.steer)*(1-Math.exp(-dt*7));
-    v.heading+=v.steer*(v.speed/Math.max(1.7,v.length*.48))*dt;
+    // Softer steering: reduce input authority and yaw rate so small joystick
+    // movements do not whip the vehicle around at speed.
+    const targetSteer=steering*.48*Math.min(1,Math.abs(v.speed)/5);
+    v.steer+=(targetSteer-v.steer)*(1-Math.exp(-dt*4.8));
+    v.heading+=v.steer*(v.speed/Math.max(2.4,v.length*.72))*.62*dt;
     const nx=v.x+Math.cos(v.heading)*v.speed*dt,nz=v.z+Math.sin(v.heading)*v.speed*dt;
     if(!blocked(nx,nz,v.width*.72)){v.x=nx;v.z=nz;}else v.speed=0;
     v.obj.position.set(v.x,groundY,v.z);v.obj.rotation.y=Math.PI/2-v.heading;
