@@ -170,16 +170,64 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     v.steer+=(targetSteer-v.steer)*(1-Math.exp(-dt*4.8));
     v.heading+=v.steer*(v.speed/Math.max(2.4,v.length*.72))*.62*dt;
     const nx=v.x+Math.cos(v.heading)*v.speed*dt,nz=v.z+Math.sin(v.heading)*v.speed*dt;
-    if(!blocked(nx,nz,v.width*.72)){v.x=nx;v.z=nz;}else v.speed=0;
-    v.obj.position.set(v.x,groundY+(terrain&&terrain.h?terrain.h(v.x,v.z):0),v.z);v.obj.rotation.y=Math.PI/2-v.heading;
+    if(blocked(nx,nz,v.width*.72)){v.speed=0;}
+    else if(hitsOtherCar(v,nx,nz)){
+      // Car against car: no pass-through; rebound with a little of the impact speed.
+      v.speed=-v.speed*.3;v.hitTime=performance.now();
+    }else{v.x=nx;v.z=nz;}
+    // Vertical motion: the body rides on the terrain under its axles, pitches with the slope, and leaves the ground
+    // when the road falls away faster than gravity pulls it down (crests), landing with a speed penalty if hard.
+    const groundAt=(x,z)=>terrain&&terrain.h?terrain.h(x,z):0;
+    const half=Math.max(1.2,v.length*.3),fx=Math.cos(v.heading)*half,fz=Math.sin(v.heading)*half;
+    const yf=groundAt(v.x+fx,v.z+fz),yr=groundAt(v.x-fx,v.z-fz),ground=(yf+yr)/2;
+    if(v.y===undefined){v.y=ground;v.vy=0;v.lastGround=ground;v.pitch=0;}
+    let airborne=v.y>ground+.04;
+    if(!airborne){v.vy=Math.max(-12,Math.min(12,(ground-v.lastGround)/Math.max(dt,1e-3)));}
+    v.vy-=9.81*dt;v.y+=v.vy*dt;
+    if(v.y<=ground){if(airborne&&v.vy<-5)v.speed*=.75;v.y=ground;v.vy=0;airborne=false;}
+    v.lastGround=ground;
+    const pitchTarget=airborne?v.pitch:Math.atan2(yf-yr,half*2);
+    v.pitch+=(pitchTarget-v.pitch)*(1-Math.exp(-dt*(airborne?1:12)));
+    v.obj.position.set(v.x,groundY+v.y,v.z);v.obj.rotation.order='YXZ';v.obj.rotation.set(-v.pitch,Math.PI/2-v.heading,0);
     const ds=Math.abs(v.speed)*dt;
     for(const w of v.inst.wheels)w.rotation.x+=ds/v.inst.wheelR*(v.speed<0?-1:1);
     for(const st of v.inst.steers)st.rotation.y=-v.steer*.48;
     for(const door of v.doors){const target=door.userData.target||0;door.rotation.y+=(target-door.rotation.y)*(1-Math.exp(-dt*7));}
   }
+  // Oriented-rectangle test of the driven car against every other car (moving or parked).
+  function hitsOtherCar(v,nx,nz){
+    const a={cx:nx,cz:nz,fx:Math.cos(v.heading),fz:Math.sin(v.heading),half:v.length/2,hw:v.width/2};
+    for(const car of everyCar()){
+      if(car.th===undefined||car===v.car)continue;
+      const dx=car.x-nx,dz=car.z-nz;if(dx*dx+dz*dz>64)continue;
+      const b={cx:car.x,cz:car.z,fx:Math.cos(car.th),fz:Math.sin(car.th),half:car.fo!==undefined&&car.bo!==undefined?(car.fo+car.bo)/2:2.2,hw:car.hw||.95};
+      if(rectsOverlap(a,b))return true;
+    }
+    return false;
+  }
+  function rectsOverlap(a,b){
+    const axes=[[a.fx,a.fz],[-a.fz,a.fx],[b.fx,b.fz],[-b.fz,b.fx]],dx=b.cx-a.cx,dz=b.cz-a.cz;
+    for(const[ax,az]of axes){
+      const ra=Math.abs(a.fx*ax+a.fz*az)*a.half+Math.abs(-a.fz*ax+a.fx*az)*a.hw,rb=Math.abs(b.fx*ax+b.fz*az)*b.half+Math.abs(-b.fz*ax+b.fx*az)*b.hw;
+      if(Math.abs(dx*ax+dz*az)>ra+rb)return false;
+    }
+    return true;
+  }
+  // A walking player (circle) against every car.
+  function hitsCircle(x,z,r){
+    for(const car of everyCar()){
+      if(car.th===undefined)continue;
+      const dx=x-car.x,dz=z-car.z;if(dx*dx+dz*dz>49)continue;
+      const c=Math.cos(car.th),s=Math.sin(car.th),lx=dx*c+dz*s,lz=-dx*s+dz*c;
+      const half=car.fo!==undefined&&car.bo!==undefined?(car.fo+car.bo)/2:2.2,hw=car.hw||.95;
+      const qx=Math.max(-half,Math.min(half,lx)),qz=Math.max(-hw,Math.min(hw,lz));
+      if(Math.hypot(lx-qx,lz-qz)<r)return true;
+    }
+    return false;
+  }
   function releaseDrivenVehicle(v){if(!v)return;v.setDoor(false);return{x:v.x,z:v.z,heading:v.heading};}
 
   function setNight(on) { fleet.setNight(on); }
 
-  return { update, setNight, findNearbyParked, enterNearestParked, updateDrivenVehicle, releaseDrivenVehicle, get carCount() { return carCount(); }, laneCount: net.lanes.length, net, sim };
+  return { update, setNight, findNearbyParked, enterNearestParked, updateDrivenVehicle, releaseDrivenVehicle, hitsCircle, get carCount() { return carCount(); }, laneCount: net.lanes.length, net, sim };
 }
