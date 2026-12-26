@@ -20,12 +20,15 @@
 #cinematicToggle{position:fixed;z-index:20;left:12px;top:calc(12px + env(safe-area-inset-top));padding:10px 13px;border:1px solid #ffffff55;border-radius:10px;background:#101820e8;color:#fff;font-size:10px;font-weight:850;letter-spacing:.08em;backdrop-filter:blur(10px);touch-action:manipulation}
 body.cinematic #lighting,body.cinematic #cameraMode,body.cinematic #flyMode,body.cinematic #controls,body.cinematic #jump,body.cinematic #sprint,body.cinematic #flyDown,body.cinematic #vehicleAction,body.cinematic #gas,body.cinematic #brake,body.cinematic #footer,body.cinematic #status,body.cinematic #cross,body.cinematic #hint{display:none!important}
 body.cinematic #cinematicToggle{left:12px;top:calc(12px + env(safe-area-inset-top));}
+#autoCinematic{position:fixed;z-index:20;left:12px;top:calc(58px + env(safe-area-inset-top));padding:10px 13px;border:1px solid #ffffff55;border-radius:10px;background:#101820e8;color:#fff;font-size:10px;font-weight:850;letter-spacing:.08em;backdrop-filter:blur(10px);touch-action:manipulation}
+#autoCinematic.active{background:#dcebf1;color:#14212a;border-color:#fff}
+body.cinematic #top{display:none!important}
 </style>
 </head>
 <body>
 <div id="view"></div>
 <div id="top"><div class="panel"><div class="brand">PROJECT SYRIA</div><div class="sub">UMAYYAD SQUARE · DAMASCUS</div></div><div class="panel status" id="status">Loading packaged Damascus map…</div></div>
-<button id="cinematicToggle" type="button" aria-pressed="false">HIDE UI</button><button id="lighting" type="button">NIGHT MODE</button><button id="cameraMode" type="button">THIRD PERSON</button><button id="flyMode" type="button">FLY: OFF</button><div id="cross"></div><div id="hint">Loading the offline map tile…</div>
+<button id="cinematicToggle" type="button" aria-pressed="false">HIDE UI</button><button id="autoCinematic" type="button" aria-pressed="false">AUTO FILM</button><button id="lighting" type="button">NIGHT MODE</button><button id="cameraMode" type="button">THIRD PERSON</button><button id="flyMode" type="button">FLY: OFF</button><div id="cross"></div><div id="hint">Loading the offline map tile…</div>
 <div id="controls"><div id="stick"></div></div><div id="look"></div><button id="jump" type="button">JUMP</button><button id="sprint" type="button">SPRINT</button><button id="flyDown" type="button">DOWN</button><button id="vehicleAction" type="button">GET CLOSER TO A CAR</button><button id="gas" type="button">GAS</button><button id="brake" type="button">BRAKE</button>
 <div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · CC0 vegetation & street assets · PBR surfaces</div>
 <script type="importmap">
@@ -46,7 +49,17 @@ import { createSaif } from './js/saif.js';
 import { createRoadProps } from './js/roadprops.js';
 import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
-const cinematicToggle=document.querySelector('#cinematicToggle');cinematicToggle.addEventListener('click',()=>{const enabled=document.body.classList.toggle('cinematic');cinematicToggle.textContent=enabled?'SHOW UI':'HIDE UI';cinematicToggle.setAttribute('aria-pressed',String(enabled));});
+const cinematicToggle=document.querySelector('#cinematicToggle'),autoCinematicButton=document.querySelector('#autoCinematic');
+let autoCinematic=false,autoCinematicStart=0;
+const cinematicToggleUI=enabled=>{document.body.classList.toggle('cinematic',enabled);cinematicToggle.textContent=enabled?'SHOW UI':'HIDE UI';cinematicToggle.setAttribute('aria-pressed',String(enabled));};
+cinematicToggle.addEventListener('click',()=>cinematicToggleUI(!document.body.classList.contains('cinematic')));
+autoCinematicButton.addEventListener('click',()=>{
+  autoCinematic=!autoCinematic;
+  autoCinematicButton.classList.toggle('active',autoCinematic);
+  autoCinematicButton.textContent=autoCinematic?'STOP FILM':'AUTO FILM';
+  autoCinematicButton.setAttribute('aria-pressed',String(autoCinematic));
+  if(autoCinematic){autoCinematicStart=performance.now();cinematicToggleUI(true);}
+});
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(HAZE.day,FOG_NEAR,FOG_FAR);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,1800);
@@ -1751,6 +1764,29 @@ function updatePlayer(dt){
   camera.lookAt(target);
  }
 }
-const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);buildingChunker.update(camera);if(traffic){traffic.update(dt,camera);if(!drivenVehicle){const nearby=traffic.findNearbyParked(player.position.x,player.position.z,9.5);document.body.classList.toggle('near-car',!!nearby);if(nearby)vehicleActionButton.textContent='ENTER '+nearby.model.toUpperCase();else vehicleActionButton.textContent='GET CLOSER TO A CAR';}}if(roadProps)roadProps.update();if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
+function updateAutoCinematic(){
+ if(!autoCinematic)return;
+ // A 32-second, fully in-engine camera tour around the loaded Umayyad Square.
+ // Coordinates are relative to the live roundabout centre, so it follows the actual map tile.
+ const focus=roundaboutFountainCenter||{x:0,z:0};
+ const shots=[
+  {t:0,p:[-88,38,76],a:[0,7,0]},
+  {t:6,p:[-54,20,42],a:[0,5,0]},
+  {t:12,p:[48,17,56],a:[0,6,0]},
+  {t:18,p:[76,30,-32],a:[0,9,0]},
+  {t:24,p:[18,13,-48],a:[0,5,0]},
+  {t:32,p:[-88,38,76],a:[0,7,0]}
+ ];
+ const elapsed=(performance.now()-autoCinematicStart)/1000;
+ if(elapsed>=32){
+  autoCinematic=false;autoCinematicButton.classList.remove('active');autoCinematicButton.textContent='REPLAY FILM';autoCinematicButton.setAttribute('aria-pressed','false');return;
+ }
+ let i=0;while(i<shots.length-2&&elapsed>shots[i+1].t)i++;
+ const a=shots[i],b=shots[i+1],u=THREE.MathUtils.clamp((elapsed-a.t)/(b.t-a.t),0,1),e=u*u*(3-2*u);
+ const px=THREE.MathUtils.lerp(a.p[0],b.p[0],e),py=THREE.MathUtils.lerp(a.p[1],b.p[1],e),pz=THREE.MathUtils.lerp(a.p[2],b.p[2],e);
+ const tx=THREE.MathUtils.lerp(a.a[0],b.a[0],e),ty=THREE.MathUtils.lerp(a.a[1],b.a[1],e),tz=THREE.MathUtils.lerp(a.a[2],b.a[2],e);
+ camera.position.set(focus.x+px,py,focus.z+pz);camera.lookAt(focus.x+tx,ty,focus.z+tz);
+}
+const clock=new THREE.Clock();function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.04);waterTexture.offset.x=(waterTexture.offset.x+dt*.035)%1;waterTexture.offset.y=(waterTexture.offset.y-dt*.022+1)%1;for(const fountain of animatedFountains){const t=clock.elapsedTime+fountain.phase;fountain.water.rotation.z+=dt*.035;for(const item of fountain.jets){const pulse=.78+.22*Math.sin(t*2.7+item.phase);item.jet.scale.y=pulse;item.jet.position.y=.49*pulse;item.tip.position.y=.78*pulse;item.tip.scale.setScalar(.85+.15*Math.sin(t*3.1+item.phase));}for(const drop of fountain.droplets){const cycle=((t*drop.speed+drop.phase)%1);drop.mesh.position.set(drop.x+Math.sin(cycle*3.14)*.09,.22+cycle*drop.height,drop.z+Math.cos(cycle*3.14)*.09);const size=.7+Math.sin(cycle*Math.PI)*.5;drop.mesh.scale.setScalar(size);}}updatePlayer(dt);updateAutoCinematic();buildingChunker.update(camera);if(traffic){traffic.update(dt,camera);if(!drivenVehicle){const nearby=traffic.findNearbyParked(player.position.x,player.position.z,9.5);document.body.classList.toggle('near-car',!!nearby);if(nearby)vehicleActionButton.textContent='ENTER '+nearby.model.toUpperCase();else vehicleActionButton.textContent='GET CLOSER TO A CAR';}}if(roadProps)roadProps.update();if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);spray.update(clock.elapsedTime,renderer,camera);horizon.render(renderer,scene,camera)}tick();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35))});
 </script></body></html>
