@@ -38,7 +38,7 @@ body.cinematic #top{display:none!important}
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-import { createHorizon, HAZE, FOG_NEAR, FOG_FAR } from './js/horizon.js';
+import { createHorizon, HAZE, FOG_DENSITY } from './js/horizon.js';
 import { createTreeModels, createShrubModels } from './js/trees.js';
 import { createChunker, mergeStaticGroup } from './js/chunking.js';
 import { createTraffic } from './js/vehicles.js';
@@ -76,7 +76,7 @@ autoCinematicButton.addEventListener('click',()=>{
  }catch(error){console.error('Cinematic recording failed:',error);hint.textContent='Could not start recording in this browser';}
 });
 const scene=new THREE.Scene();
-scene.fog=new THREE.Fog(HAZE.day,FOG_NEAR,FOG_FAR);
+scene.fog=new THREE.FogExp2(HAZE.day,FOG_DENSITY);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,2600);
 camera.position.set(-30,1.8,12);
 const isSmallScreen=matchMedia('(max-width: 800px)').matches;
