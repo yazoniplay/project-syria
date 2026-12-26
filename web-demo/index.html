@@ -1458,8 +1458,19 @@ async function load(){
       const step=Math.max(2,Math.sqrt((x1-x0)*(z1-z0)/600));let m=0,mh=0;
       for(let x=x0+step/2;x<x1;x+=step)for(let z=z0+step/2;z<z1;z+=step){if(!inPoly(p,x,z))continue;m++;if(onRoad(x,z))mh++;}
       return Math.max(n?hit/n:0,m?mh/m:0);};
-    const keptBuildings=buildingFeatures.filter(f=>roadShare(f)<.03);
-    console.info('buildings on roads removed:',buildingFeatures.length-keptBuildings.length);
+    // A footprint on a carriageway is moved off it (smallest shift, up to 6 m, in the direction that clears it);
+    // only footprints that cannot be cleared that way are dropped.
+    const shiftCoords=(c,dx,dz)=>typeof c[0]==='number'?[c[0]+dx/(111320*Math.cos(origin.lat*Math.PI/180)),c[1]-dz/111320]:c.map(q=>shiftCoords(q,dx,dz));
+    const shiftFeature=(f,dx,dz)=>{const g=f.geometry;const ng=g.type==='GeometryCollection'?{...g,geometries:g.geometries.map(q=>({...q,coordinates:shiftCoords(q.coordinates,dx,dz)}))}:{...g,coordinates:shiftCoords(g.coordinates,dx,dz)};return {...f,geometry:ng};};
+    let movedCount=0,droppedCount=0;
+    const keptBuildings=[];
+    for(const f of buildingFeatures){
+      if(roadShare(f)<.03){keptBuildings.push(f);continue;}
+      let fixed=null;
+      search:for(let d=1;d<=6;d+=1){for(let a=0;a<16;a++){const th=a*Math.PI/8,dx=Math.cos(th)*d,dz=Math.sin(th)*d,g=shiftFeature(f,dx,dz);if(roadShare(g)<.015){fixed=g;break search;}}}
+      if(fixed){keptBuildings.push(fixed);movedCount++;}else droppedCount++;
+    }
+    console.info('buildings moved off roads:',movedCount,'dropped:',droppedCount);
     buildingFeatures.length=0;buildingFeatures.push(...keptBuildings);
     buildingFeatures.sort((a,b)=>rankBuildingGeometry(a)-rankBuildingGeometry(b));
     for(const feature of buildingFeatures)addBuildingFeature(feature);
