@@ -1,0 +1,68 @@
+name: Fetch Damascus terrain (elevation)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/fetch-terrain.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download elevation tiles (Terrarium, zoom 12) and crop around Umayyad Square
+        run: |
+          python -m pip install numpy pillow requests
+          python - <<'PY'
+          import io, json, math, requests, numpy as np
+          from PIL import Image
+          Z = 12
+          LAT0, LON0 = 33.51380, 36.27658          # same origin as web-demo
+          DLAT, DLON = 0.14, 0.17                  # about 15.5 km each way
+          def tile_xy(lat, lon):
+              n = 2 ** Z
+              x = (lon + 180) / 360 * n
+              y = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+              return x, y
+          x0, y1 = tile_xy(LAT0 - DLAT, LON0 - DLON)   # west, south
+          x1, y0 = tile_xy(LAT0 + DLAT, LON0 + DLON)   # east, north
+          tx0, tx1, ty0, ty1 = int(x0), int(x1), int(y0), int(y1)
+          W, H = (tx1 - tx0 + 1) * 256, (ty1 - ty0 + 1) * 256
+          dem = np.zeros((H, W), np.float32)
+          for ty in range(ty0, ty1 + 1):
+              for tx in range(tx0, tx1 + 1):
+                  r = requests.get(f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{Z}/{tx}/{ty}.png", timeout=60)
+                  r.raise_for_status()
+                  a = np.asarray(Image.open(io.BytesIO(r.content)).convert("RGB"), np.float32)
+                  dem[(ty - ty0) * 256:(ty - ty0 + 1) * 256, (tx - tx0) * 256:(tx - tx0 + 1) * 256] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+          px0, px1 = int((x0 - tx0) * 256), int(math.ceil((x1 - tx0) * 256))
+          py0, py1 = int((y0 - ty0) * 256), int(math.ceil((y1 - ty0) * 256))
+          crop = dem[py0:py1, px0:px1]
+          q = np.clip(np.round((crop + 200) * 10), 0, 65535).astype('<u2')   # decimetres, offset by 200 m
+          open('web-demo/data/terrain.bin', 'wb').write(q.tobytes())
+          meta = {
+            'source': 'Terrarium elevation tiles (AWS Terrain Tiles)', 'zoom': Z,
+            'width': int(crop.shape[1]), 'height': int(crop.shape[0]),
+            'tileX0': tx0 + px0 / 256, 'tileY0': ty0 + py0 / 256,
+            'encoding': 'uint16 little-endian, value/10 - 200 = metres, row-major north to south',
+            'min': float(crop.min()), 'max': float(crop.max()),
+            'centre': float(crop[crop.shape[0] // 2, crop.shape[1] // 2]),
+          }
+          json.dump(meta, open('web-demo/data/terrain.json', 'w'), indent=1)
+          print(meta)
+          PY
+      - name: Commit data
+        run: |
+          git config user.name "yazoniplay"
+          git config user.email "yazoniplay@users.noreply.github.com"
+          git add web-demo/data/terrain.bin web-demo/data/terrain.json
+          git commit -m "Add Damascus elevation grid" || echo "no change"
+          git pull --rebase origin main
+          git push origin HEAD:main
