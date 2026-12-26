@@ -220,7 +220,21 @@ export function createPeople(THREE, mergeGeometries, scene, { roads, circles, ra
     }
     for (const pool of rigPool) for (const r of pool) if (r.busy && !keep.has(r)) { r.busy = false; r.root.visible = false; }
   }
+  // Return live pedestrian positions near a point, including active zebra-crossing pedestrians.
+  // Used by the cinematic camera to pick and follow real moving citizens.
+  function targetsNear(x, z, limit = 8, maxDistance = 95) {
+    const found = [];
+    const max2 = maxDistance * maxDistance;
+    const addTarget = w => {
+      const p = poseOf(w), dx = p.x - x, dz = p.z - z, d2 = dx * dx + dz * dz;
+      if (d2 <= max2) found.push({ x: p.x, z: p.z, dx: p.dx, dz: p.dz, distance: Math.sqrt(d2), standing: w.v === 0, crossing: !!w.cross });
+    };
+    for (const w of walkers) addTarget(w);
+    for (const w of crossers) addTarget(w);
+    found.sort((a, b) => a.distance - b.distance);
+    return found.slice(0, limit);
+  }
   // peek(i): current position/heading of walker i (used for framing close-ups when debugging)
-  const peek = i => { const w = walkers[i % walkers.length], q = sampleLane(w.lane, w.s); return { x: q.x, z: q.z, dx: q.dx, dz: q.dz, standing: w.v === 0 }; };
-  return { update, count: walkers.length, peek, crossers };
+  const peek = i => { const w = walkers[i % walkers.length], q = poseOf(w); return { x: q.x, z: q.z, dx: q.dx, dz: q.dz, standing: w.v === 0 }; };
+  return { update, count: walkers.length, peek, targetsNear, crossers };
 }
