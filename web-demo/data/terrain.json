@@ -1,0 +1,12 @@
+{
+ "source": "Terrarium elevation tiles (AWS Terrain Tiles)",
+ "zoom": 12,
+ "width": 991,
+ "height": 980,
+ "tileX0": 2458.8125,
+ "tileY0": 1640.9609375,
+ "encoding": "uint16 little-endian, value/10 - 200 = metres, row-major north to south",
+ "min": 617.0,
+ "max": 1792.0,
+ "centre": 693.0
+}
