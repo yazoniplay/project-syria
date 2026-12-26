@@ -344,10 +344,11 @@ const lampGlowInstances=new THREE.InstancedMesh(new THREE.SphereGeometry(.14,8,6
 for(const inst of [lampPoleInstances,lampArmInstances,lampHeadInstances,lampGlowInstances]){inst.count=0;scene.add(inst);}
 let lampCount=0,streetLampLightCount=0;
 const lampQueue=[];
+const lampCircles=[];
 function addStreetLamp(x,z,yaw=0,check=false){lampQueue.push({x,z,yaw,check});}
 function placeStreetLamp(x,z,yaw=0){
   if(lampCount>=lampPoleInstances.instanceMatrix.count)return;
-  const gy=terrainH(x,z);
+  const gy=terrainH(x,z);lampCircles.push({x,z});
   _dummy.position.set(x,3.4+gy,z);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampPoleInstances.setMatrixAt(lampPoleInstances.count++,_dummy.matrix);
   _dummy.position.set(x+Math.cos(yaw)*.72,6.55+gy,z-Math.sin(yaw)*.72);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampArmInstances.setMatrixAt(lampArmInstances.count++,_dummy.matrix);
   _dummy.position.set(x+Math.cos(yaw)*1.42,6.42+gy,z-Math.sin(yaw)*1.42);_dummy.rotation.set(0,yaw,0);_dummy.scale.set(1,1,1);_dummy.updateMatrix();lampHeadInstances.setMatrixAt(lampHeadInstances.count++,_dummy.matrix);
@@ -1742,8 +1743,23 @@ jumpButton.addEventListener('pointerdown',e=>{e.preventDefault();if(flying)flyUp
 const releaseFlyUp=()=>{flyUpTouch=false;};jumpButton.addEventListener('pointerup',releaseFlyUp);jumpButton.addEventListener('pointercancel',releaseFlyUp);jumpButton.addEventListener('lostpointercapture',releaseFlyUp);
 const playerVelocity=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3();
 const playerRadius=.48,playerSpeed=7.2,sprintSpeed=12.8,flySpeed=16,gravity=21,jumpSpeed=8.2;
+// Trunks, lamp posts and street furniture block movement as small circles (crowns and signs overhead do not).
+const obstacleGrid=new Map(),OBS_CELL=16;
+function addObstacle(x,z,r){const k=Math.floor(x/OBS_CELL)+','+Math.floor(z/OBS_CELL);let a=obstacleGrid.get(k);if(!a)obstacleGrid.set(k,a=[]);a.push(x,z,r);}
+for(const t of treePlacements)addObstacle(t.x,t.z,.42*Math.max(.8,t.scale||1));
+for(const l of lampCircles)addObstacle(l.x,l.z,.28);
+if(roadProps)for(const [id,list] of Object.entries(roadProps.places)){if(id==='zebra_crossing')continue;const r=id==='bus_stop'?1.1:.3;for(const p of list)addObstacle(p.x,p.z,r);}
+function circleBlocked(x,z,radius){
+ const reach=Math.min(radius,1.0),cx=Math.floor(x/OBS_CELL),cz=Math.floor(z/OBS_CELL);
+ for(let gx=cx-1;gx<=cx+1;gx++)for(let gz=cz-1;gz<=cz+1;gz++){
+  const a=obstacleGrid.get(gx+','+gz);if(!a)continue;
+  for(let i=0;i<a.length;i+=3){const dx=x-a[i],dz=z-a[i+1],rr=a[i+2]+reach;if(dx*dx+dz*dz<rr*rr)return true;}
+ }
+ return false;
+}
 function blockedAt(x,z,radius=playerRadius){
  if(x<-680||x>680||z<-600||z>600)return true;
+ if(circleBlocked(x,z,radius))return true;
  const candidates=[];
  for(let gx=-1;gx<=1;gx++)for(let gz=-1;gz<=1;gz++){
   const nearby=collisionGrid.get(collisionKey(x+gx*collisionCellSize,z+gz*collisionCellSize));
@@ -1762,15 +1778,16 @@ function blockedAt(x,z,radius=playerRadius){
  return false;
 }
 function updatePlayer(dt){
- if(drivenVehicle){const throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0)+(gasTouch?1:0)-(brakeTouch?1:0);const steering=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;traffic.updateDrivenVehicle(drivenVehicle,dt,{throttle:THREE.MathUtils.clamp(throttle,-1,1),steering:THREE.MathUtils.clamp(steering,-1,1),blocked:(x,z,r)=>blockedAt(x,z,r)});yaw=-drivenVehicle.heading-Math.PI/2;const target=new THREE.Vector3(drivenVehicle.x,groundHeight(drivenVehicle.x,drivenVehicle.z)+1.2,drivenVehicle.z);const back=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));const desired=target.clone().addScaledVector(back,7.2).add(new THREE.Vector3(0,3,0));camera.position.lerp(desired,1-Math.exp(-dt*7));camera.lookAt(target);return;}
+ if(drivenVehicle){const throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0)+(gasTouch?1:0)-(brakeTouch?1:0);const steering=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;traffic.updateDrivenVehicle(drivenVehicle,dt,{throttle:THREE.MathUtils.clamp(throttle,-1,1),steering:THREE.MathUtils.clamp(steering,-1,1),blocked:(x,z,r)=>blockedAt(x,z,r)});yaw=-drivenVehicle.heading-Math.PI/2;const target=new THREE.Vector3(drivenVehicle.x,drivenVehicle.obj.position.y+1.2,drivenVehicle.z);const back=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));const desired=target.clone().addScaledVector(back,7.2).add(new THREE.Vector3(0,3,0));camera.position.lerp(desired,1-Math.exp(-dt*7));camera.lookAt(target);return;}
  const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y,s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;
  forward.set(-Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,-Math.sin(yaw));
  const moveX=right.x*s+forward.x*f,moveZ=right.z*s+forward.z*f,len=Math.hypot(moveX,moveZ)||1,scale=Math.hypot(moveX,moveZ)>1?1/len:1;
  const sprinting=!!(keys.ShiftLeft||keys.ShiftRight||sprintTouch);
  const moveSpeed=flying?flySpeed:(sprinting?sprintSpeed:playerSpeed);
  const dx=moveX*scale*moveSpeed*dt,dz=moveZ*scale*moveSpeed*dt;
- if(!blockedAt(player.position.x+dx,player.position.z))player.position.x+=dx;
- if(!blockedAt(player.position.x,player.position.z+dz))player.position.z+=dz;
+ const walkBlocked=(x,z)=>blockedAt(x,z)||(!flying&&traffic&&traffic.hitsCircle(x,z,playerRadius));
+ if(!walkBlocked(player.position.x+dx,player.position.z))player.position.x+=dx;
+ if(!walkBlocked(player.position.x,player.position.z+dz))player.position.z+=dz;
  const floor=groundHeight(player.position.x,player.position.z);
  if(flying){
   const vertical=(keys.Space||flyUpTouch?1:0)-(keys.ControlLeft||keys.ControlRight||flyDownTouch?1:0);
