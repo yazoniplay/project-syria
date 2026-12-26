@@ -181,6 +181,24 @@ export function createSites(THREE, scene, { groundY = 0 } = {}) {
     return pip(BUILDING, u, v) || distLine(PROMENADE, u, v) < 9;
   };
   // the traced lawn and channel are gone, so mapped roads are drawn whole
-  const clipRoad = pts => [pts];
+  // Mapped roads that pass through the traced white building are cut out of it (the photo shows the building, not a road).
+  const inBuilding = (u, v) => pip(BUILDING, u, v) || [...BUILDING.keys()].some(i => distLine([BUILDING[i], BUILDING[(i + 1) % BUILDING.length]], u, v) < 7);
+  const clipRoad = pts => {
+    const dense = [];
+    for (let i = 0; i < pts.length; i++) {
+      dense.push(pts[i]);
+      if (i + 1 < pts.length) {
+        const a = pts[i], b = pts[i + 1], n = Math.floor(Math.hypot(b.x - a.x, b.z - a.z) / 3);
+        for (let k = 1; k <= n; k++) dense.push({ x: a.x + (b.x - a.x) * k / (n + 1), z: a.z + (b.z - a.z) * k / (n + 1) });
+      }
+    }
+    const out = []; let cur = [];
+    for (const p of dense) {
+      const u = p.x * cs - p.z * sn, v = p.x * sn + p.z * cs;
+      if (inBuilding(u, v)) { if (cur.length > 1) out.push(cur); cur = []; } else cur.push(p);
+    }
+    if (cur.length > 1) out.push(cur);
+    return out;
+  };
   return { groups: all, replaces, clipRoad };
 }
