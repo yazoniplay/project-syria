@@ -14,6 +14,9 @@ export const HAZE = { day: 0xd8cfbd, night: 0x111a28 };
 // Exponential atmospheric depth fog keeps distant terrain readable instead of washing it out
 // with a hard linear fade. Density is deliberately low for the long Damascus sightlines.
 export const FOG_DENSITY = 0.000018;
+// Kept for the fountain spray shader, which uses its own linear depth fade.
+export const FOG_NEAR = 550;
+export const FOG_FAR = 18000;
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
