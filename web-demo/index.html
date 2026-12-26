@@ -50,15 +50,30 @@ import { createRoadProps } from './js/roadprops.js';
 import { createSpray } from './js/fountain-spray.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const cinematicToggle=document.querySelector('#cinematicToggle'),autoCinematicButton=document.querySelector('#autoCinematic');
-let autoCinematic=false,autoCinematicStart=0;
+let autoCinematic=false,autoCinematicStart=0,cinematicRecorder=null,cinematicChunks=[];
 const cinematicToggleUI=enabled=>{document.body.classList.toggle('cinematic',enabled);cinematicToggle.textContent=enabled?'SHOW UI':'HIDE UI';cinematicToggle.setAttribute('aria-pressed',String(enabled));};
 cinematicToggle.addEventListener('click',()=>cinematicToggleUI(!document.body.classList.contains('cinematic')));
+function finishCinematicRecording(){
+ if(cinematicRecorder&&cinematicRecorder.state!=='inactive')cinematicRecorder.stop();
+ autoCinematic=false;autoCinematicButton.classList.remove('active');autoCinematicButton.textContent='RECORD TOUR';autoCinematicButton.setAttribute('aria-pressed','false');
+}
 autoCinematicButton.addEventListener('click',()=>{
-  autoCinematic=!autoCinematic;
-  autoCinematicButton.classList.toggle('active',autoCinematic);
-  autoCinematicButton.textContent=autoCinematic?'STOP FILM':'AUTO FILM';
-  autoCinematicButton.setAttribute('aria-pressed',String(autoCinematic));
-  if(autoCinematic){autoCinematicStart=performance.now();cinematicToggleUI(true);}
+ if(autoCinematic){finishCinematicRecording();return;}
+ if(!renderer.domElement.captureStream||!window.MediaRecorder){hint.textContent='This browser does not support in-game recording';return;}
+ try{
+  cinematicChunks=[];
+  const stream=renderer.domElement.captureStream(30);
+  const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  cinematicRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+  cinematicRecorder.ondataavailable=e=>{if(e.data&&e.data.size)cinematicChunks.push(e.data);};
+  cinematicRecorder.onstop=()=>{
+   const blob=new Blob(cinematicChunks,{type:cinematicRecorder.mimeType||'video/webm'});
+   if(blob.size){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='project-syria-cinematic.webm';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+   stream.getTracks().forEach(track=>track.stop());cinematicRecorder=null;cinematicChunks=[];
+  };
+  cinematicRecorder.start(500);autoCinematic=true;autoCinematicStart=performance.now();
+  autoCinematicButton.classList.add('active');autoCinematicButton.textContent='STOP RECORDING';autoCinematicButton.setAttribute('aria-pressed','true');cinematicToggleUI(true);
+ }catch(error){console.error('Cinematic recording failed:',error);hint.textContent='Could not start recording in this browser';}
 });
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(HAZE.day,FOG_NEAR,FOG_FAR);
@@ -1779,7 +1794,7 @@ function updateAutoCinematic(){
  ];
  const elapsed=(performance.now()-autoCinematicStart)/1000;
  if(elapsed>=32){
-  autoCinematic=false;autoCinematicButton.classList.remove('active');autoCinematicButton.textContent='REPLAY FILM';autoCinematicButton.setAttribute('aria-pressed','false');return;
+  finishCinematicRecording();return;
  }
  let i=0;while(i<shots.length-2&&elapsed>shots[i+1].t)i++;
  const a=shots[i],b=shots[i+1],u=THREE.MathUtils.clamp((elapsed-a.t)/(b.t-a.t),0,1),e=u*u*(3-2*u);
