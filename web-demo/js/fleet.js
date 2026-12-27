@@ -740,6 +740,7 @@ export function createFleet(THREE, mergeGeometries) {
           addBox(interior, 0.05, 0.05, 0.05, trimMat, 0, floorY + 0.46, dashZ - 0.34);
     
           const swGroup = new THREE.Group();
+          swGroup.name = 'SteeringWheel';
           swGroup.position.set(0.34, sp.beltY - 0.06, dashZ - 0.26);
           swGroup.rotation.x = -0.42;
           swGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.020, 6, 12), trimMat));
@@ -766,6 +767,7 @@ export function createFleet(THREE, mergeGeometries) {
             addBox(interior, 0.22, 0.15, 0.09, seatMat, x, floorY + 0.86, z - 0.26);
           };
           const frontSeatZ = dashZ - 0.52;
+          root.userData.cabin = { seatX: 0.36, seatZ: frontSeatZ, floorY, seatTopY: floorY + 0.275, beltY: sp.beltY, roofY: sp.roofY, dashZ };
           addSeat(0.36, frontSeatZ);
           addSeat(-0.36, frontSeatZ);
     
@@ -1097,7 +1099,7 @@ export function createFleet(THREE, mergeGeometries) {
       const built = buildVehicle(key, { isTemp: true, lights: true, paint: '#ffffff' });
       const root = built.root;
       const wheelRoots = new Set();
-      root.traverse(o => { if (/^(Steer|Axle)_/.test(o.name)) wheelRoots.add(o); });
+      root.traverse(o => { if (/^(Steer|Axle)_/.test(o.name) || o.name === 'SteeringWheel') wheelRoots.add(o); });
       bake(root, wheelRoots);
       for (const w of wheelRoots) {
         const spin = w.children.find(c => /^Wheel_/.test(c.name));

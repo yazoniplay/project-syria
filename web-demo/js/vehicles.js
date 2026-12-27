@@ -157,7 +157,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     const driverDoor=doors.find(n=>/Door_FL/.test(n.name))||doors[0];
     let doorOpen=false;
     const setDoor=open=>{doorOpen=!!open;for(const d of doors){const side=/FR/.test(d.name)?-1:1;d.userData.target=doorOpen?side*.95:0;}};
-    return {car,inst,obj,doors,driverDoor,heading,speed:0,steer:0,x:best.p.x,z:best.p.z,width:inst.width||2,length:inst.length||4,setDoor,doorOpen};
+    return {car,inst,obj,doors,driverDoor,wheel:obj.getObjectByName('SteeringWheel'),cabin:obj.userData.cabin,heading,speed:0,steer:0,x:best.p.x,z:best.p.z,width:inst.width||2,length:inst.length||4,setDoor,doorOpen};
   }
   function updateDrivenVehicle(v,dt,{throttle=0,steering=0,blocked=()=>false}={}) {
     if(!v)return;
@@ -192,6 +192,7 @@ export function createTraffic(THREE, mergeGeometries, scene, { roads, roundabout
     const ds=Math.abs(v.speed)*dt;
     for(const w of v.inst.wheels)w.rotation.x+=ds/v.inst.wheelR*(v.speed<0?-1:1);
     for(const st of v.inst.steers)st.rotation.y=-v.steer*.48;
+    if(v.wheel)v.wheel.rotation.z=-v.steer*4.2;   // ~3/4 turn lock to lock, hands follow the rim
     for(const door of v.doors){const target=door.userData.target||0;door.rotation.y+=(target-door.rotation.y)*(1-Math.exp(-dt*7));}
   }
   // Oriented-rectangle test of the driven car against every other car (moving or parked).
