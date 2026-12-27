@@ -143,7 +143,7 @@ export function createRoadProps(THREE, mergeGeometries, scene, renderer, { net, 
     const copies = Math.max(1, Math.round(width / 6.4)), step = width / copies, lx = ux / (width + 1.8), lz = uz / (width + 1.8);
     for (let k = 0; k < copies; k++) {
       const o = (k - (copies - 1) / 2) * step;
-      put('zebra_crossing', cx + lx * o, cz + lz * o, rotY, { sx: step / 6.4, y: .02, tilt: true });
+      put('zebra_crossing', cx + lx * o, cz + lz * o, rotY, { sx: step / 6.4, y: .035, tilt: true });
     }
     if (arm.node.control === 'signal') {
       // pedestrian signals on each kerb at the stop-line end of the stripes, facing across to the far kerb
@@ -214,7 +214,13 @@ export function createRoadProps(THREE, mergeGeometries, scene, renderer, { net, 
     });
     for (const grp of groups.values()) {
       const geometry = mergeGeometries(grp.geos, false);
-      const mesh = new THREE.InstancedMesh(geometry, grp.material, list.length);
+      let material = grp.material;
+      if (id === 'zebra_crossing') {
+        // painted on the road: pull it in front of the road, pavement and marking layers (which use -2..-4)
+        material = material.clone();
+        material.polygonOffset = true; material.polygonOffsetFactor = -8; material.polygonOffsetUnits = -8;
+      }
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
       mesh.frustumCulled = false;
       list.forEach((p, i) => mesh.setMatrixAt(i, placeMatrix(p, tmpM)));
       mesh.instanceMatrix.needsUpdate = true;
