@@ -280,8 +280,112 @@ export function createPlayerRig(THREE, renderer) {
     return out;
   }
 
+  // ================= seated driving =================
+  // The rig is parented into the car's cabin. Legs and arms are solved with two-bone IK so the feet stay
+  // on the pedals and the hands stay on the steering wheel rim as it turns.
+  const V = () => new THREE.Vector3();
+  const v0 = V(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), pole = V();
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
+  const DOWN = new THREE.Vector3(0, -1, 0);
+  const len = (bn) => bn.position.length();
+  const limbLen = {
+    armL: [len(B.Forearm_L), len(B.Hand_L)], armR: [len(B.Forearm_R), len(B.Hand_R)],
+    legL: [len(B.Shin_L), len(B.Foot_L)], legR: [len(B.Shin_R), len(B.Foot_R)]
+  };
+  function aim(b, target) {
+    b.parent.updateWorldMatrix(true, false);
+    b.getWorldPosition(v0);
+    b.parent.getWorldQuaternion(qa).invert();
+    v1.copy(target).sub(v0).applyQuaternion(qa).normalize();
+    b.quaternion.setFromUnitVectors(DOWN, v1);
+    b.updateMatrixWorld(true);
+  }
+  function solveLimb(upper, lower, lengths, target, poleDir) {
+    const [a, b] = lengths;
+    upper.updateWorldMatrix(true, false);
+    upper.getWorldPosition(v2);                                  // limb origin
+    v3.copy(target).sub(v2);
+    const dist = clamp(v3.length(), 0.05, a + b - 0.002);
+    v3.normalize();
+    const x = (a * a - b * b + dist * dist) / (2 * dist);
+    const h = Math.sqrt(Math.max(a * a - x * x, 0));
+    pole.copy(poleDir).addScaledVector(v3, -poleDir.dot(v3)).normalize();
+    v4.copy(v2).addScaledVector(v3, x).addScaledVector(pole, h);   // joint (elbow/knee)
+    aim(upper, v4);
+    aim(lower, v2.copy(v2).addScaledVector(v3, dist));
+  }
+  const worldQuatTo = (b, q) => { b.parent.getWorldQuaternion(qb).invert(); b.quaternion.copy(qb.multiply(q)); b.updateMatrixWorld(true); };
+  const driver = { car: null, seated: false, lookYaw: 0, lookPitch: 0, lean: 0, accel: 0, prevSpeed: 0 };
+
+  function sit(car, cabin) {
+    car.add(root);
+    driver.car = car; driver.seated = true; driver.cabin = cabin;
+    root.position.set(cabin.seatX, cabin.floorY, cabin.seatZ - 0.03);
+    root.rotation.set(0, 0, 0);
+    driver.accel = 0; driver.prevSpeed = 0; driver.lean = 0;
+  }
+  function stand(parent) {
+    parent.add(root);
+    root.position.set(0, 0, 0);
+    driver.seated = false; driver.car = null;
+  }
+
+  /** c: { steer, speed, throttle, wheel, firstPerson, lookYaw, lookPitch }. Returns { eye:Vector3 } for first person. */
+  function drive(dt, c) {
+    dt = Math.min(dt, 0.05);
+    const car = driver.car, cab = driver.cabin;
+    car.updateMatrixWorld(true);
+    const first = !!c.firstPerson;
+    const steer = c.steer || 0, speed = c.speed || 0;
+    driver.accel = damp(driver.accel, dt > 0 ? (speed - driver.prevSpeed) / dt : 0, 6, dt);
+    driver.prevSpeed = speed;
+    driver.lean = damp(driver.lean, clamp(-steer * speed * 0.035, -0.25, 0.25), 5, dt);
+    driver.lookYaw = damp(driver.lookYaw, clamp(c.lookYaw || 0, -2.4, 2.4), 14, dt);
+    driver.lookPitch = damp(driver.lookPitch, clamp(c.lookPitch || 0, -1.0, 1.0), 14, dt);
+    const ly = driver.lookYaw, lp = driver.lookPitch;
+    S.breathe += dt * 1.9;
+
+    B.Hips.position.set(0, cab.seatTopY - cab.floorY + 0.085, -0.04);
+    B.Hips.rotation.set(0, 0, 0);
+    const accelLean = clamp(driver.accel * 0.006, -0.08, 0.08);
+    B.Spine.rotation.set(-0.12 + accelLean + Math.sin(S.breathe) * 0.006, steer * 0.07 + ly * 0.2, driver.lean * 0.5);
+    B.Chest.rotation.set(-0.03 + Math.sin(S.breathe) * 0.01, ly * 0.25, driver.lean * 0.35);
+    B.Neck.rotation.set(0.03, ly * 0.2, -driver.lean * 0.2);
+    B.Head.rotation.set(-lp * 0.8 + 0.05, ly * 0.6, -driver.lean * 0.25);
+    for (const p of headParts) p.visible = !first;
+    root.updateMatrixWorld(true);
+
+    const carQ = car.getWorldQuaternion(qc);
+    const toWorldDir = (x, y, z, out) => out.set(x, y, z).applyQuaternion(carQ);
+    const toWorldPt = (x, y, z, out) => car.localToWorld(out.set(x, y, z));
+    const tgt = V(), pl = V();
+    // legs: ankles to the pedals (driver's right foot works the throttle/brake, left rests)
+    for (const side of ['L', 'R']) {
+      const sx = B['Thigh_' + side].position.x >= 0 ? 1 : -1;
+      toWorldPt(cab.seatX + sx * 0.11, cab.floorY + 0.115 + (sx < 0 ? clamp(c.throttle || 0, 0, 1) * -0.02 : 0), cab.seatZ + 0.52, tgt);
+      toWorldDir(sx * 0.12, 1, 0.35, pl);
+      solveLimb(B['Thigh_' + side], B['Shin_' + side], limbLen['leg' + side], tgt, pl);
+      worldQuatTo(B['Foot_' + side], qa.copy(carQ).multiply(qb.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.32 + (sx < 0 ? (c.throttle || 0) * 0.12 : 0))));
+    }
+    // arms: wrists on the rim at "ten and two", following the wheel as it turns
+    const wheel = c.wheel;
+    for (const side of ['L', 'R']) {
+      const sx = B['Shoulder_' + side].position.x >= 0 ? 1 : -1;
+      if (wheel) {
+        wheel.updateWorldMatrix(true, false);
+        wheel.localToWorld(tgt.set(sx * 0.135, 0.07, 0.0));
+      } else toWorldPt(cab.seatX + sx * 0.13, cab.beltY - 0.02, cab.seatZ + 0.3, tgt);
+      toWorldDir(sx * 0.55, -0.8, -0.3, pl);
+      solveLimb(B['Shoulder_' + side], B['Forearm_' + side], limbLen['arm' + side], tgt, pl);
+    }
+    root.updateMatrixWorld(true);
+    // eye = the studio face's eye line, nudged forward so the near plane never clips the head
+    const eye = built.meta.eyeGroup.getWorldPosition(new THREE.Vector3()).add(toWorldDir(0, 0.01, 0.07, v4));
+    return { eye };
+  }
+
   function snapTo(yawFace) { S.bodyYaw = yawFace; root.rotation.y = yawFace; }
-  return { root, update, snapTo, state: S, bones: B, eyeHeight: 1.62 };
+  return { root, update, snapTo, sit, stand, drive, state: S, bones: B, eyeHeight: 1.62 };
 }
 
 // ---- small synthesized foot-fall / landing sounds (no assets). Starts only after the first user gesture.
