@@ -64,13 +64,13 @@ export function createAudioSystem() {
     bar++;
   }
   async function start(){
-    if(!enabled||!ensure()||started||starting)return;starting=true;
-    try{if(ctx.state!=='running')await ctx.resume();}catch(e){starting=false;return;}
-    if(!enabled||ctx.state!=='running'){starting=false;return;}started=true;starting=false;
+    if(!enabled)return false;if(!ensure())return false;if(started)return true;if(starting){await new Promise(r=>setTimeout(r,120));return started;}starting=true;
+    try{if(ctx.state!=='running')await ctx.resume();}catch(e){starting=false;return false;}
+    if(!enabled||ctx.state!=='running'){starting=false;return false;}started=true;starting=false;
     noiseLayer(ambience,420,.25,.24,'lowpass');noiseLayer(ambience,1450,.6,.055,'bandpass');noiseLayer(ambience,2600,.8,.018,'highpass');
     // Soft air/wind swell.
     const wind=noiseLayer(ambience,260,.18,.035,'lowpass');const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=.07;lg.gain.value=.018;lfo.connect(lg);lg.connect(wind.gain.gain);lfo.start();
-    musicBar(ctx.currentTime+.08);musicClock=0;startEngine();
+    musicBar(ctx.currentTime+.08);musicClock=0;startEngine();return true;
   }
   const resume=()=>start();addEventListener('pointerdown',resume,{passive:true});addEventListener('keydown',resume,{passive:true});
   function door(opening=true){
@@ -104,5 +104,5 @@ export function createAudioSystem() {
   }
   function setLevel(kind,value){if(!(kind in levels))return;levels[kind]=clamp(Number(value),0,1);const node=kind==='master'?master:kind==='music'?music:kind==='ambience'?ambience:sfx;if(node&&ctx)node.gain.setTargetAtTime(levels[kind],ctx.currentTime,.05);}
   function setEnabled(value){enabled=!!value;if(master&&ctx)master.gain.setTargetAtTime(enabled?levels.master:0,ctx.currentTime,.05);}
-  return{start,update,door,setLevel,setEnabled,get levels(){return{...levels};}};
+  return{start,update,door,setLevel,setEnabled,get state(){return ctx?.state||'unavailable';},get levels(){return{...levels};}};
 }
