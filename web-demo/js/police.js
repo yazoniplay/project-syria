@@ -19,7 +19,6 @@ export function createPoliceDispatch(THREE,mergeGeometries,scene,{groundHeight=(
   const fleet=createFleet(THREE,mergeGeometries),units=[];
   const lightMat=(color)=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:0.2,roughness:.22});
   const blue=lightMat('#1769ff'),red=lightMat('#ef233c');
-  const tmp=new THREE.Vector3();
   function makeUnit(variant,index){
     const inst=fleet.instantiate('tucson','#f1f2ef'),root=inst.obj;
     const decalMat=new THREE.MeshBasicMaterial({map:makeLivery(THREE,variant),transparent:false,side:THREE.DoubleSide,depthWrite:true});
@@ -62,7 +61,7 @@ export function createPoliceDispatch(THREE,mergeGeometries,scene,{groundHeight=(
     if(v>limit*1.35&&v>9){state.speedT=(state.speedT||0)+dt;if(state.speedT>2.2){offence('SPEEDING',1);state.speedT=0;}}
     else state.speedT=0;
     let redNear=false;
-    for(const n of traffic.net.nodes||[]){if(n.control!=='signal')continue;const d=Math.hypot(n.x-p.x,n.z-p.z);if(d<7.5&&v>1.8){for(const arm of n.arms||[]){const s=traffic.sim.signal(arm);if(s.state===0){redNear=true;break;}}}if(redNear)break;}
+    for(const n of traffic.net.nodes||[]){if(n.control!=='signal')continue;const d=Math.hypot(n.x-p.x,n.z-p.z);if(d<7.5&&v>1.8){const arms=n.arms||[];let approach=null,angle=Infinity;for(const arm of arms){const a=Math.abs(wrap((arm.ang??p.heading)-p.heading));if(a<angle){angle=a;approach=arm;}}if(approach&&traffic.sim.signal(approach).state===0)redNear=true;}if(redNear)break;}
     if(redNear&&!state.redLatch){offence('RED LIGHT VIOLATION',1);state.redLatch=true;}if(!redNear)state.redLatch=false;
     const hitCar=(traffic.sim.cars||[]).some(c=>!c.parked&&Math.hypot(c.x-p.x,c.z-p.z)<3.05&&v>4&&Math.abs(c.v||0)>1.5);
     if(hitCar&&!state.carLatch){offence('VEHICLE COLLISION',1);state.carLatch=true;}if(!hitCar)state.carLatch=false;
@@ -109,7 +108,7 @@ export function createPoliceDispatch(THREE,mergeGeometries,scene,{groundHeight=(
       u.b.material= pulse?blue:red;u.r.material=pulse?red:blue;
       u.bl.intensity=pulse?2.8:.15;u.rl.intensity=pulse? .15:2.8;
       if(u.inst.wheels.length)u.inst.wheels.forEach(()=>{});
-      if(d<3.4&&u.speed>4&&state.arrestLock<=0){
+      if(d<3.6&&(u.speed>1.5||v<2.2)&&state.arrestLock<=0){
         state.arrestLock=8;state.heat=0;state.quiet=0;state.dispatch=0;
         for(const x of units){x.active=false;x.root.visible=false;x.speed=0;}
         if(p.vehicle)p.vehicle.speed=0;
