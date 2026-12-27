@@ -5,7 +5,7 @@ export function createAudioSystem() {
   let engineGain,engineFilter,engineA,engineB,engineC,engineNoiseGain;
   let trafficGain,trafficOsc,trafficFilter,trafficPan;
   let noiseBuffer=null,started=false,starting=false,enabled=true;
-  const levels={master:.72,music:.48,ambience:.62,effects:.78};
+  const levels={master:.78,music:.82,ambience:.9,effects:.78};
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const gain=(v,d)=>{const g=ctx.createGain();g.gain.value=v;g.connect(d);return g;};
   function ensure(){
@@ -41,26 +41,26 @@ export function createAudioSystem() {
     const patterns=kind%3===0?[[2350,.10,1.22],[2780,.09,.83],[2480,.16,.72]]:kind%3===1?[[3200,.055,.82],[3650,.07,1.16],[3000,.08,.91],[3420,.12,.76]]:[[1650,.18,1.32],[2050,.13,.78]];
     let cursor=at;
     for(const [hz,d,m] of patterns){const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type='sine';o.frequency.setValueAtTime(hz,cursor);o.frequency.exponentialRampToValueAtTime(hz*m,cursor+d);
-      f.type='highpass';f.frequency.value=1100;g.gain.setValueAtTime(.0001,cursor);g.gain.exponentialRampToValueAtTime(.042,cursor+.012);g.gain.exponentialRampToValueAtTime(.0001,cursor+d);
+      f.type='highpass';f.frequency.value=1100;g.gain.setValueAtTime(.0001,cursor);g.gain.exponentialRampToValueAtTime(.13,cursor+.012);g.gain.exponentialRampToValueAtTime(.0001,cursor+d);
       o.connect(f);f.connect(g);g.connect(ambience);o.start(cursor);o.stop(cursor+d+.02);cursor+=d+.045;}
   }
   // Distant, unintelligible human crowd murmur: soft formant-like vowel layers, not synthetic announcements.
   function chatter(at){
-    const dur=1.05+Math.random()*1.1,base=105+Math.random()*65;
+    const dur=1.6+Math.random()*1.5,base=115+Math.random()*55;
     const src=ctx.createBufferSource();src.buffer=noiseBuffer;src.playbackRate.value=.7+Math.random()*.5;
-    const formants=[{f:base*7.5,q:3,g:.032},{f:base*14,q:4,g:.022},{f:base*22,q:5,g:.012}];
-    const sum=ctx.createGain();sum.gain.setValueAtTime(.0001,at);sum.gain.linearRampToValueAtTime(.7,at+.18);sum.gain.setTargetAtTime(.0001,at+dur-.25,.12);
+    const formants=[{f:base*7.5,q:3,g:.13},{f:base*14,q:4,g:.095},{f:base*22,q:5,g:.065}];
+    const sum=ctx.createGain();sum.gain.setValueAtTime(.0001,at);sum.gain.linearRampToValueAtTime(.9,at+.18);sum.gain.setTargetAtTime(.0001,at+dur-.25,.12);
     for(const x of formants){const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=x.f;f.Q.value=x.q;const g=gain(x.g, sum);src.connect(f);f.connect(g);}
     sum.connect(ambience);src.start(at);src.stop(at+dur);
   }
-  let birdClock=0,birdWait=2.2,chatterClock=0,chatterWait=8,musicClock=0,bar=0;
+  let birdClock=0,birdWait=2.2,chatterClock=0,chatterWait=3.5,musicClock=0,bar=0;
   const chords=[[73.42,110,146.83,174.61],[65.41,98,130.81,164.81],[58.27,87.31,116.54,146.83],[69.3,103.83,138.59,164.81]];
   function musicBar(t){
     const chord=chords[bar%chords.length];
-    chord.forEach((hz,i)=>tone(hz,7.7,i===0?.105:.052,music,i%2?'triangle':'sine',null,t));
+    chord.forEach((hz,i)=>tone(hz,7.7,i===0?.19:.105,music,i%2?'triangle':'sine',null,t));
     // Sparse original high-register motif, changing with each chord.
     const scale=[chord[2]*2,chord[3]*2,chord[1]*3,chord[2]*2.5];
-    [0,1.15,2.7,4.35,6.1].forEach((offset,i)=>tone(scale[(i+bar)%scale.length],.72,.012,music,'sine',scale[(i+bar)%scale.length]*.995,t+offset));
+    [0,.8,1.65,2.7,3.55,4.35,5.25,6.1,6.85].forEach((offset,i)=>tone(scale[(i+bar)%scale.length]*2,.9,.045,music,'sine',scale[(i+bar)%scale.length]*1.98,t+offset));
     bar++;
   }
   async function start(){
@@ -98,8 +98,8 @@ export function createAudioSystem() {
         trafficPan.pan.setTargetAtTime(clamp(nearest.dx/28,-1,1),t,.18);trafficOsc.frequency.setTargetAtTime(42+Math.max(0,c.v||0)*5.4,t,.2);trafficFilter.frequency.setTargetAtTime(240+Math.max(0,c.v||0)*100,t,.2);
       }else trafficGain.gain.setTargetAtTime(.0001,t,.5);
     }
-    birdClock+=dt;if(birdClock>birdWait){birdClock=0;birdWait=2.4+Math.random()*5.8;if(!night||Math.random()>.48){bird(t+.02,Math.floor(Math.random()*3));if(Math.random()>.62)bird(t+.7,Math.floor(Math.random()*3));}}
-    chatterClock+=dt;if(chatterClock>chatterWait){chatterClock=0;chatterWait=7+Math.random()*10;chatter(t+.03);}
+    birdClock+=dt;if(birdClock>birdWait){birdClock=0;birdWait=1.8+Math.random()*3.2;if(!night||Math.random()>.25){bird(t+.02,Math.floor(Math.random()*3));if(Math.random()>.62)bird(t+.7,Math.floor(Math.random()*3));}}
+    chatterClock+=dt;if(chatterClock>chatterWait){chatterClock=0;chatterWait=3.5+Math.random()*4.5;chatter(t+.03);}
     musicClock+=dt;if(musicClock>8){musicClock=0;musicBar(t+.04);}
   }
   function setLevel(kind,value){if(!(kind in levels))return;levels[kind]=clamp(Number(value),0,1);const node=kind==='master'?master:kind==='music'?music:kind==='ambience'?ambience:sfx;if(node&&ctx)node.gain.setTargetAtTime(levels[kind],ctx.currentTime,.05);}
