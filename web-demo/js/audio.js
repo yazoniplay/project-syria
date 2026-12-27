@@ -72,7 +72,7 @@ export function createAudioSystem() {
     const wind=noiseLayer(ambience,260,.18,.035,'lowpass');const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=.07;lg.gain.value=.018;lfo.connect(lg);lg.connect(wind.gain.gain);lfo.start();
     musicBar(ctx.currentTime+.08);musicClock=0;startEngine();return true;
   }
-  // Audio starts only from the SOUND control, never from arbitrary gameplay taps.
+  const resume=()=>start();addEventListener('pointerdown',resume,{passive:true});addEventListener('keydown',resume,{passive:true});
   function door(opening=true){
     if(!ctx||ctx.state!=='running'||!enabled)return;const t=ctx.currentTime,src=ctx.createBufferSource();src.buffer=noiseBuffer;
     const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=opening?680:920;const g=ctx.createGain();
