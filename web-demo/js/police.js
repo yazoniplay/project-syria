@@ -4,7 +4,7 @@ import { createFleet } from './fleet.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
-function makeLivery(variant){
+function makeLivery(THREE,variant){
   const c=document.createElement('canvas');c.width=512;c.height=128;
   const x=c.getContext('2d');
   x.fillStyle=variant==='cid'?'#111827':'#12345b';x.fillRect(0,0,512,128);
@@ -22,7 +22,7 @@ export function createPoliceDispatch(THREE,mergeGeometries,scene,{groundHeight=(
   const tmp=new THREE.Vector3();
   function makeUnit(variant,index){
     const inst=fleet.instantiate('tucson','#f1f2ef'),root=inst.obj;
-    const decalMat=new THREE.MeshBasicMaterial({map:makeLivery(variant),transparent:false,side:THREE.DoubleSide,depthWrite:true});
+    const decalMat=new THREE.MeshBasicMaterial({map:makeLivery(THREE,variant),transparent:false,side:THREE.DoubleSide,depthWrite:true});
     for(const side of [-1,1]){
       const decal=new THREE.Mesh(new THREE.PlaneGeometry(1.78,.38),decalMat);
       decal.rotation.y=side*Math.PI/2;decal.position.set(side*.947,1.02,-.05);root.add(decal);
