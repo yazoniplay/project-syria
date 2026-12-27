@@ -1911,10 +1911,33 @@ function updateAutoCinematic(){
 // ---- graphics quality: post-processing tiers (AO / bloom / grade / FXAA) with automatic step-down on slow frames
 const GFX_MODES=['AUTO','ULTRA','HIGH','BALANCED','OFF'];let gfxMode=0;const qualityButton=document.querySelector('#quality');
 // Phones: go fullscreen and lock to landscape on the first tap (browsers only allow the lock from a user gesture, inside fullscreen).
-// Do not force fullscreen on the first touch: it can invalidate the mobile WebGL surface. Users can enter fullscreen manually.
+// Phones: enter fullscreen on the very first tap, then request landscape while still in the gesture flow.
+if(matchMedia('(pointer: coarse)').matches){
+ let immersiveRequested=false;
+ const enterImmersive=()=>{
+  if(immersiveRequested)return;
+  immersiveRequested=true;
+  const root=document.documentElement;
+  let request;
+  try{
+   if(root.requestFullscreen)request=root.requestFullscreen({navigationUI:'hide'});
+   else if(root.webkitRequestFullscreen)request=root.webkitRequestFullscreen();
+   else request=null;
+  }catch(error){console.warn('Fullscreen request unavailable:',error);request=null;}
+  if(request&&typeof request.then==='function'){
+   request.then(()=>{try{screen.orientation?.lock?.('landscape')?.catch?.(()=>{});}catch(error){console.warn('Landscape lock unavailable:',error);}})
+    .catch(error=>{console.warn('Fullscreen request failed:',error);immersiveRequested=false;});
+  }else if(!request){
+   // Keep the game usable in browsers that do not expose the Fullscreen API.
+   immersiveRequested=false;
+  }
+  removeEventListener('pointerup',enterImmersive);
+ };
+ addEventListener('pointerup',enterImmersive,{once:true,passive:true});
+}
 let fx;try{fx=createPostFX(THREE,renderer,camera,{mobile:isSmallScreen})}catch(err){console.error('Post-processing unavailable:',err);fx={setTier(){},resize(){},setNight(){},render(draw){draw()},tier:0}}
 let gfxTier=isSmallScreen?1:3,gfxWarm=0,gfxAcc=0,gfxN=0,gfxClock=0;
-function applyGfxMode(){const t=[gfxTier,3,2,1,0][gfxMode];try{fx.setTier(t)}catch(err){console.error('Post-processing disabled:',err);gfxTier=0;gfxMode=4;try{fx.setTier(0)}catch(e2){}}fx.setNight(nightMode);qualityButton.textContent='GFX: '+GFX_MODES[gfxMode]+(gfxMode===0?' '+['OFF','BAL','HIGH','ULTRA'][fx.tier]:'');}
+function applyGfxMode(){const t=isSmallScreen?0:[gfxTier,3,2,1,0][gfxMode];try{fx.setTier(t)}catch(err){console.error('Post-processing disabled:',err);gfxTier=0;gfxMode=4;try{fx.setTier(0)}catch(e2){}}fx.setNight(nightMode);qualityButton.textContent='GFX: '+GFX_MODES[gfxMode]+(gfxMode===0?' '+['OFF','BAL','HIGH','ULTRA'][fx.tier]:'');}
 qualityButton.addEventListener('click',()=>{gfxMode=(gfxMode+1)%GFX_MODES.length;gfxWarm=0;gfxAcc=gfxN=gfxClock=0;applyGfxMode()});
 // AUTO only ever steps down: average frame time over ~2 s windows after a warm-up, drop a tier when it stays above ~34 ms.
 function gfxMonitor(dt){if(gfxMode!==0||document.hidden)return;gfxWarm+=dt;if(gfxWarm<4)return;gfxAcc+=dt;gfxN++;gfxClock+=dt;if(gfxClock<2)return;const avg=gfxAcc/gfxN*1000;gfxAcc=gfxN=gfxClock=0;if(avg>34&&gfxTier>0){gfxTier--;gfxWarm=2;applyGfxMode()}}
