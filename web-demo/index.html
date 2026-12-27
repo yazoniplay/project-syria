@@ -90,13 +90,17 @@ autoCinematicButton.addEventListener('click',()=>{
 });
 const scene=new THREE.Scene();
 scene.fog=new THREE.FogExp2(HAZE.day,FOG_DENSITY);
-const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,2600);
+const initialView=host.getBoundingClientRect();
+const initialWidth=Math.max(1,initialView.width||document.documentElement.clientWidth||innerWidth);
+const initialHeight=Math.max(1,initialView.height||document.documentElement.clientHeight||innerHeight);
+const camera=new THREE.PerspectiveCamera(68,initialWidth/initialHeight,.1,2600);
 camera.position.set(-30,1.8,12);
 const isSmallScreen=matchMedia('(max-width: 800px), (pointer: coarse)').matches;
 const renderer=new THREE.WebGLRenderer({antialias:!isSmallScreen,powerPreference:'high-performance'});
 // Keep fill-rate under control: high-DPI canvases were rendering 2–4x the needed pixels.
 renderer.setPixelRatio(Math.min(devicePixelRatio,isSmallScreen?1:1.25));
-renderer.setSize(innerWidth,innerHeight);
+renderer.setSize(initialWidth,initialHeight,false);
+renderer.domElement.style.width='100%';renderer.domElement.style.height='100%';renderer.domElement.style.display='block';
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.18;
@@ -2011,7 +2015,11 @@ function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.
  try{fx.render(()=>horizon.render(renderer,scene,camera));}catch(renderError){console.error('Post-processing render failed; using direct renderer:',renderError);try{renderer.setRenderTarget(null);renderer.autoClear=true;renderer.clear();renderer.render(scene,camera);}catch(fallbackError){console.error('Direct scene render failed:',fallbackError);}}
  guard('quality',()=>{gfxMonitor(dt);if(!Number.isFinite(camera.position.x+camera.position.y+camera.position.z)){camera.position.set(player.position.x,player.position.y+2,player.position.z);hint.textContent='Camera reset after an invalid position'}})}tick();
 function resizeGameViewport(){
- const w=Math.max(1,document.documentElement.clientWidth||innerWidth),h=Math.max(1,document.documentElement.clientHeight||innerHeight);
+ // Measure the actual render host, not innerWidth: embedded/mobile browsers can report
+ // a stale half-width visual viewport after orientation/fullscreen changes.
+ const rect=host.getBoundingClientRect();
+ const w=Math.max(1,Math.round(rect.width||document.documentElement.clientWidth||innerWidth));
+ const h=Math.max(1,Math.round(rect.height||document.documentElement.clientHeight||innerHeight));
  camera.aspect=w/h;camera.updateProjectionMatrix();
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,isSmallScreen?1:1.25));
  renderer.setSize(w,h,false);fx.resize();
