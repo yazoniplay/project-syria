@@ -133,7 +133,7 @@ export function createAudioSystem() {
     envelope(g,t,.22,.24,.015);src.connect(f);f.connect(g);g.connect(sfx);src.start(t,Math.random()*.25);src.stop(t+.26);
     tone(opening?170:130,.16,.15,sfx,'triangle',opening?95:68,t);tone(opening?780:1080,.045,.045,sfx,'square',420,t+.17);
   }
-  let birdClock=0,birdWait=3.5,chatterClock=0,chatterWait=2.4,musicClock=0,beatClock=0,hornClock=0,hornWait=rand(18,30);
+  let birdClock=0,birdWait=3.5,chatterClock=0,chatterWait=2.4,hornClock=0,hornWait=rand(18,30);
   function update({driving=false,speed=0,throttle=0,night=false,dt=.016,listener=null,trafficCars=[],crowd=0}={}){
     if(!enabled||!ctx||ctx.state!=='running'||!started)return;const t=ctx.currentTime,v=Math.abs(speed);
     if(engineGain){
