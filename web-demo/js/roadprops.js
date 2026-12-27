@@ -143,7 +143,7 @@ export function createRoadProps(THREE, mergeGeometries, scene, renderer, { net, 
     const copies = Math.max(1, Math.round(width / 6.4)), step = width / copies, lx = ux / (width + 1.8), lz = uz / (width + 1.8);
     for (let k = 0; k < copies; k++) {
       const o = (k - (copies - 1) / 2) * step;
-      put('zebra_crossing', cx + lx * o, cz + lz * o, rotY, { sx: step / 6.4, y: .02 });
+      put('zebra_crossing', cx + lx * o, cz + lz * o, rotY, { sx: step / 6.4, y: .02, tilt: true });
     }
     if (arm.node.control === 'signal') {
       // pedestrian signals on each kerb at the stop-line end of the stripes, facing across to the far kerb
@@ -159,10 +159,15 @@ export function createRoadProps(THREE, mergeGeometries, scene, renderer, { net, 
   const dyn = [];   // { place, kind, onMesh, offMesh, matrix(local)} handled per frame
   const dynSets = [];
   const tmpM = new THREE.Matrix4(), tmpP = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpPos = new THREE.Vector3();
-  const euler = new THREE.Euler();
+  const euler = new THREE.Euler(), UP = new THREE.Vector3(0, 1, 0), tiltN = new THREE.Vector3(), tiltQ = new THREE.Quaternion();
   const placeMatrix = (p, out) => {
     tmpPos.set(p.x, (p.y ?? 0) + groundY + (terrain ? terrain(p.x, p.z) : 0), p.z);
     tmpQ.setFromEuler(euler.set(0, p.rotY, 0));
+    if (terrain && p.tilt) {
+      // flat markings lie in the terrain's tangent plane, like the road surface they sit on
+      const e = 1.5, gx = (terrain(p.x + e, p.z) - terrain(p.x - e, p.z)) / (2 * e), gz = (terrain(p.x, p.z + e) - terrain(p.x, p.z - e)) / (2 * e);
+      tmpQ.premultiply(tiltQ.setFromUnitVectors(UP, tiltN.set(-gx, 1, -gz).normalize()));
+    }
     tmpS.set(p.sx || 1, 1, 1);
     return out.compose(tmpPos, tmpQ, tmpS);
   };
