@@ -16,7 +16,7 @@
 #footer{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:#d4dfe5a8;background:#101820b8;padding:6px 9px;border-radius:8px;pointer-events:auto}#footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 #top:not(.err){display:none}#retry{pointer-events:auto;background:#d9edf4;color:#14212a;border:0;border-radius:9px;padding:7px 10px;font-weight:700;margin-top:8px}
 #lighting,#cameraMode,#flyMode,#quality,#sprint{position:fixed;z-index:8;right:12px;padding:9px 12px;border:1px solid #ffffff38;border-radius:10px;background:#101820dc;color:#fff;font-size:10px;font-weight:800;letter-spacing:.08em;backdrop-filter:blur(10px);touch-action:manipulation}#lighting{top:calc(78px + env(safe-area-inset-top))}#cameraMode{top:calc(124px + env(safe-area-inset-top))}#flyMode{top:calc(170px + env(safe-area-inset-top))}#quality{top:calc(216px + env(safe-area-inset-top))}#sprint{right:auto;left:165px;bottom:calc(42px + env(safe-area-inset-bottom));min-width:76px;height:46px;border-radius:24px}#flyDown{position:fixed;right:22px;bottom:calc(112px + env(safe-area-inset-bottom));width:54px;height:46px;border:1px solid #ffffff70;border-radius:24px;background:#101820dc;color:white;font-weight:850;touch-action:none;display:none}body.flying #flyDown{display:block}#jump{position:fixed;right:22px;bottom:calc(34px + env(safe-area-inset-bottom));width:66px;height:66px;border-radius:50%;border:1px solid #ffffff70;background:#dcebf1dc;color:#14212a;font-weight:850;font-size:11px;touch-action:none;box-shadow:0 5px 18px #0005}#vehicleAction,#gas,#brake{position:fixed;z-index:9;border:1px solid #ffffff70;border-radius:14px;background:#101820e8;color:#fff;font-weight:850;touch-action:manipulation;display:none}#vehicleAction{right:22px;bottom:calc(112px + env(safe-area-inset-bottom));padding:13px 18px}#gas,#brake{right:22px;width:62px;height:58px;border-radius:50%}#gas{bottom:calc(36px + env(safe-area-inset-bottom));background:#dcebf1e8;color:#14212a}#brake{right:94px;bottom:calc(48px + env(safe-area-inset-bottom))}body:not(.driving) #vehicleAction,body.driving #vehicleAction{display:block}body.driving #gas,body.driving #brake{display:block}body.driving #jump,body.driving #sprint{display:none}
-@media(min-width:800px) and (hover:hover) and (pointer:fine){#controls,#look,#jump,#sprint,#flyDown,#vehicleAction{display:none!important}#footer:after{content:" · WASD move/drive · E enter/exit · R door · Shift sprint · F fly · V camera"}}
+@media(min-width:800px) and (hover:hover) and (pointer:fine){#controls,#look,#jump,#sprint,#flyDown,#vehicleAction{display:none!important}#footer:after{content:" · WASD move/drive · E enter/exit · R door · Shift sprint · F fly · C crouch · G wave · V camera"}}
 
 #cinematicToggle{position:fixed;z-index:20;left:12px;top:calc(12px + env(safe-area-inset-top));padding:10px 13px;border:1px solid #ffffff55;border-radius:10px;background:#101820e8;color:#fff;font-size:10px;font-weight:850;letter-spacing:.08em;backdrop-filter:blur(10px);touch-action:manipulation}
 body.cinematic #lighting,body.cinematic #cameraMode,body.cinematic #flyMode,body.cinematic #quality,body.cinematic #controls,body.cinematic #jump,body.cinematic #sprint,body.cinematic #flyDown,body.cinematic #vehicleAction,body.cinematic #gas,body.cinematic #brake,body.cinematic #footer,body.cinematic #status,body.cinematic #cross,body.cinematic #hint{display:none!important}
@@ -53,6 +53,7 @@ import { createSpray } from './js/fountain-spray.js';
 import { createPostFX } from './js/postfx.js';
 import { loadTerrain } from './js/terrain.js';
 import { drapeScene } from './js/drape.js';
+import { createPlayerRig, createFootsteps } from './js/player.js';
 const host=document.querySelector('#view'),status=document.querySelector('#status'),hint=document.querySelector('#hint');
 const cinematicToggle=document.querySelector('#cinematicToggle'),autoCinematicButton=document.querySelector('#autoCinematic');
 let autoCinematic=false,autoCinematicStart=0,cinematicRecorder=null,cinematicChunks=[];
@@ -1685,7 +1686,7 @@ function buildLifeAndProps(){
 }
 function setNightMode(enabled){nightMode=enabled;if(traffic)traffic.setNight(enabled);sun.intensity=enabled?.2:2.15;hemi.intensity=enabled?.52:1.32;fill.intensity=enabled?.36:.48;horizon.setNight(enabled);spray.setNight(enabled);scene.fog.color.setHex(enabled?HAZE.night:HAZE.day);renderer.toneMappingExposure=enabled?1.02:1.18;windowMat.emissive.setHex(enabled?0xffbd66:0x000000);windowMat.emissiveIntensity=enabled?1.5:0;lampGlowMat.emissiveIntensity=enabled?2.9:0;circleLampMat.emissiveIntensity=enabled?4:.5;if(monumentGlass.mat)monumentGlass.mat.emissiveIntensity=enabled?1.5:.35;fountainWaterMat.emissive.setHex(enabled?0x073b4b:0x06252c);fountainWaterMat.emissiveIntensity=enabled?.82:.08;fountainJetMat.emissiveIntensity=enabled?1.25:.3;poolWaterMat.emissive.setHex(enabled?0x123c48:0x0b2a30);poolWaterMat.emissiveIntensity=enabled?.22:.05;for(const light of nightLights)light.intensity=enabled?(light.userData.nightIntensity||2.55):0;for(const light of fountainNightLights)light.intensity=enabled?14:0;lightingButton.textContent=enabled?'DAY MODE':'NIGHT MODE';fx.setNight(enabled);}
 lightingButton.addEventListener('click',()=>setNightMode(!nightMode));
-const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='KeyF'&&!e.repeat)setFlying(!flying);if(e.code==='KeyE'&&!e.repeat)toggleVehicle();if(e.code==='KeyR'&&!e.repeat&&drivenVehicle){drivenVehicle.doorOpen=!drivenVehicle.doorOpen;drivenVehicle.setDoor(drivenVehicle.doorOpen)}});addEventListener('keyup',e=>keys[e.code]=false);
+const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(e.code==='KeyF'&&!e.repeat)setFlying(!flying);if(e.code==='KeyE'&&!e.repeat)toggleVehicle();if(e.code==='KeyG'&&!e.repeat)waveQueued=true;if(e.code==='KeyR'&&!e.repeat&&drivenVehicle){drivenVehicle.doorOpen=!drivenVehicle.doorOpen;drivenVehicle.setDoor(drivenVehicle.doorOpen)}});addEventListener('keyup',e=>keys[e.code]=false);
 let yaw=-1.19,pitch=-.12,drag=null,joy={x:0,y:0},firstPerson=false;camera.rotation.set(pitch,yaw,0,'YXZ');
 const cameraModeButton=document.querySelector('#cameraMode');
 const flyModeButton=document.querySelector('#flyMode');
@@ -1709,21 +1710,10 @@ flyDownButton.addEventListener('pointerdown',e=>{e.preventDefault();flyDownTouch
 const releaseFlyDown=()=>{flyDownTouch=false;};flyDownButton.addEventListener('pointerup',releaseFlyDown);flyDownButton.addEventListener('pointercancel',releaseFlyDown);flyDownButton.addEventListener('lostpointercapture',releaseFlyDown);
 const player=new THREE.Group();player.position.set(-30,groundHeight(-30,12),12);scene.add(player);
 const playerModel=new THREE.Group();player.add(playerModel);
-const skin=new THREE.MeshStandardMaterial({color:0xb9825e,roughness:.88});
-const shirt=new THREE.MeshStandardMaterial({color:0x263e50,roughness:.94});
-const trousers=new THREE.MeshStandardMaterial({color:0x343b43,roughness:.96});
-const shoes=new THREE.MeshStandardMaterial({color:0x242629,roughness:.98});
-const makePart=(geometry,material,x,y,z)=>{const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;playerModel.add(m);return m};
-makePart(new THREE.CapsuleGeometry(.29,.48,4,8),shirt,0,1.08,0);
-makePart(new THREE.SphereGeometry(.205,12,10),skin,0,1.73,0);
-makePart(new THREE.CylinderGeometry(.13,.15,.57,8),skin,0,1.48,0);
-for(const side of [-1,1]){
- const arm=makePart(new THREE.CapsuleGeometry(.105,.47,3,7),shirt,side*.38,1.13,0);arm.rotation.z=-side*.12;
- const leg=makePart(new THREE.CapsuleGeometry(.125,.52,3,7),trousers,side*.145,.48,0);leg.rotation.z=-side*.025;
- makePart(new THREE.BoxGeometry(.23,.13,.38),shoes,side*.145,.12,-.055);
-}
-playerModel.traverse(o=>{if(o.isMesh){o.frustumCulled=true}});
-function setCameraMode(first){firstPerson=first;cameraModeButton.textContent=first?'FIRST PERSON':'THIRD PERSON';playerModel.visible=!first;}
+const playerRig=createPlayerRig(THREE,renderer);playerModel.add(playerRig.root);
+const footsteps=createFootsteps();
+let waveQueued=false;
+function setCameraMode(first){firstPerson=first;cameraModeButton.textContent=first?'FIRST PERSON':'THIRD PERSON';playerModel.visible=true;}
 cameraModeButton.addEventListener('click',()=>setCameraMode(!firstPerson));
 addEventListener('keydown',e=>{if(e.code==='KeyV'&&!e.repeat)setCameraMode(!firstPerson)});
 function look(dx,dy){yaw-=dx*.004;pitch=Math.max(-1.22,Math.min(1.22,pitch-dy*.004))}
@@ -1782,8 +1772,10 @@ function updatePlayer(dt){
  const f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy.y,s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x;
  forward.set(-Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,-Math.sin(yaw));
  const moveX=right.x*s+forward.x*f,moveZ=right.z*s+forward.z*f,len=Math.hypot(moveX,moveZ)||1,scale=Math.hypot(moveX,moveZ)>1?1/len:1;
- const sprinting=!!(keys.ShiftLeft||keys.ShiftRight||sprintTouch);
- const moveSpeed=flying?flySpeed:(sprinting?sprintSpeed:playerSpeed);
+ const crouching=!flying&&!!keys.KeyC;
+ const sprinting=!crouching&&!!(keys.ShiftLeft||keys.ShiftRight||sprintTouch);
+ const moveSpeed=flying?flySpeed:(crouching?playerSpeed*.45:sprinting?sprintSpeed:playerSpeed);
+ const before=player.position.clone();
  const dx=moveX*scale*moveSpeed*dt,dz=moveZ*scale*moveSpeed*dt;
  const walkBlocked=(x,z)=>blockedAt(x,z)||(!flying&&traffic&&traffic.hitsCircle(x,z,playerRadius));
  if(!walkBlocked(player.position.x+dx,player.position.z))player.position.x+=dx;
@@ -1800,11 +1792,20 @@ function updatePlayer(dt){
   if(player.position.y<floor){player.position.y=floor;playerVelocity.y=0}
  }
  jumpQueued=false;
- if(Math.hypot(moveX,moveZ)>.08)playerModel.rotation.y=Math.atan2(-moveX,-moveZ);
+ // Animate from what actually happened this frame (collisions included), not from the input.
+ const vxA=(player.position.x-before.x)/Math.max(dt,1e-4),vzA=(player.position.z-before.z)/Math.max(dt,1e-4);
+ const grounded=!flying&&player.position.y<=floor+.06&&playerVelocity.y<=.5;
+ const pf=playerRig.update(dt,{vx:vxA,vz:vzA,vy:flying?playerVelocity.y:playerVelocity.y,grounded,sprinting,flying,crouching,wave:waveQueued,firstPerson,camYaw:yaw});
+ waveQueued=false;
+ if(pf.step)footsteps.step(pf.step,'ground');
+ if(pf.landing)footsteps.land(Math.min(1,pf.landing));
  playerModel.position.y=flying?Math.sin(performance.now()*.006)*.035:0;
- const eye=player.position.clone().add(new THREE.Vector3(0,1.62,0));
- if(firstPerson){camera.position.copy(eye);camera.rotation.set(pitch,yaw,0,'YXZ')}
- else{
+ if(!autoCinematic){const tf=68+pf.fovAdd;if(Math.abs(camera.fov-tf)>.02){camera.fov+=(tf-camera.fov)*(1-Math.exp(-dt*7));camera.updateProjectionMatrix()}}
+ if(firstPerson){
+  const fwdX=-Math.sin(yaw),fwdZ=-Math.cos(yaw),rgtX=Math.cos(yaw),rgtZ=-Math.sin(yaw);
+  camera.position.set(player.position.x+fwdX*pf.forward+rgtX*pf.x,player.position.y+pf.eyeY+pf.y,player.position.z+fwdZ*pf.forward+rgtZ*pf.x);
+  camera.rotation.set(pitch+pf.pitch,yaw,pf.roll,'YXZ');
+ }else{
   const back=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
   const desired=player.position.clone().addScaledVector(back,6.1).add(new THREE.Vector3(0,2.85,0));
   camera.position.lerp(desired,1-Math.exp(-dt*12));
