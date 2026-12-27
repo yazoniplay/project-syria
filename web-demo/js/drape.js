@@ -7,7 +7,8 @@
 //
 // Meshes marked userData.noDrape are skipped (GPU particle systems and anything that positions itself).
 
-const MAX_EDGE = 7;
+const MAX_EDGE = 12;        // terrain is smoothed over ~50 m, so a 12 m facet follows it to a few centimetres
+const RELIEF_RADIUS = 580;  // the terrain relief fades to zero here, nothing beyond needs extra vertices
 
 export function drapeScene(THREE, root, heightAt, { maxEdge = MAX_EDGE } = {}) {
   root.updateMatrixWorld(true);
@@ -104,7 +105,9 @@ function subdivideGround(THREE, geometry, world, maxEdge) {
       const n = e1.clone().cross(e2), nl = n.length();
       const d01 = wp[0].distanceTo(wp[1]), d12 = wp[1].distanceTo(wp[2]), d20 = wp[2].distanceTo(wp[0]);
       const longest = Math.max(d01, d12, d20);
-      if (nl > 1e-9 && Math.abs(n.y) / nl > .6 && longest > maxEdge && stack.length < 4096) {
+      const cx = (wp[0].x + wp[1].x + wp[2].x) / 3, cz = (wp[0].z + wp[1].z + wp[2].z) / 3;
+      const nearRelief = Math.hypot(cx, cz) - longest < RELIEF_RADIUS;
+      if (nearRelief && nl > 1e-9 && Math.abs(n.y) / nl > .6 && longest > maxEdge && stack.length < 4096) {
         split = true;
         if (d01 >= d12 && d01 >= d20) { const m = mid(tri[0], tri[1]); stack.push([tri[0], m, tri[2]], [m, tri[1], tri[2]]); }
         else if (d12 >= d20) { const m = mid(tri[1], tri[2]); stack.push([tri[0], tri[1], m], [tri[0], m, tri[2]]); }
