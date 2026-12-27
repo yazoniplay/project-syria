@@ -62,7 +62,7 @@ export function createAudioSystem() {
       const o = ctx.createOscillator(), g = gain(i === 0 ? .12 : .055, music), f = ctx.createBiquadFilter();
       o.type = i % 2 ? 'triangle' : 'sine'; o.frequency.value = hz; o.detune.value = (i - 1.5) * 3;
       f.type = 'lowpass'; f.frequency.value = 520; o.connect(f); f.connect(g); o.start();
-      const lfo = ctx.createOscillator(), lg = gain(2 + i * .35, f); lfo.frequency.value = .035 + i * .009; lfo.connect(lg); lfo.start();
+      const lfo = ctx.createOscillator(), depth = ctx.createGain(); lfo.frequency.value = .035 + i * .009; depth.gain.value = 2 + i * .35; lfo.connect(depth); depth.connect(o.detune); lfo.start();
     });
     startEngine();
   }
