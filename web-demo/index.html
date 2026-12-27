@@ -433,20 +433,74 @@ function addRoadMarkings(points,width,kind){
     const g=ribbonGeometry([p0,p1],.11,.073);if(g)markingBatches.push(g);
   }
 }
-const allRoadLines=[];
+const allRoadLines=[],pendingSides=[];
+// Pavements and kerbs follow each road on both sides. Where another road crosses (a junction), the
+// strip would lie across that road's carriageway, so it is cut there: runs are kept only while the
+// sample is outside every crossing road. Roads running nearly parallel (the same street split into
+// several ways) never cut each other.
+function buildRoadsides(){
+  const CELL=24,grid=new Map(),key=(x,z)=>Math.floor(x/CELL)+','+Math.floor(z/CELL);
+  for(const road of allRoadLines){
+    const hw=road.width/2+.35,p=road.points;
+    for(let i=0;i<p.length-1;i++){
+      const dx=p[i+1].x-p[i].x,dz=p[i+1].z-p[i].z,l=Math.hypot(dx,dz);if(l<1e-6)continue;
+      const seg={road,ax:p[i].x,az:p[i].z,dx:dx/l,dz:dz/l,l,hw};
+      for(let cx=Math.floor((Math.min(p[i].x,p[i+1].x)-hw)/CELL);cx<=Math.floor((Math.max(p[i].x,p[i+1].x)+hw)/CELL);cx++)
+        for(let cz=Math.floor((Math.min(p[i].z,p[i+1].z)-hw)/CELL);cz<=Math.floor((Math.max(p[i].z,p[i+1].z)+hw)/CELL);cz++){
+          const k=cx+','+cz;(grid.get(k)||grid.set(k,[]).get(k)).push(seg);
+        }
+    }
+  }
+  const crossed=(x,z,own,dx,dz)=>{
+    const list=grid.get(key(x,z));if(!list)return false;
+    for(const s of list){
+      if(s.road===own)continue;
+      const t=Math.max(0,Math.min(s.l,(x-s.ax)*s.dx+(z-s.az)*s.dz));
+      if(Math.hypot(x-s.ax-s.dx*t,z-s.az-s.dz*t)>=s.hw)continue;
+      if(Math.abs(dx*s.dx+dz*s.dz)>.87)continue;   // near-parallel: a continuation of the same street
+      return true;
+    }
+    return false;
+  };
+  const runs=(path,own)=>{
+    const smp=[];
+    for(let i=0;i<path.length-1;i++){
+      const a=path[i],b=path[i+1],l=Math.hypot(b.x-a.x,b.z-a.z),n=Math.max(1,Math.ceil(l/1.2));
+      const dx=l>1e-6?(b.x-a.x)/l:1,dz=l>1e-6?(b.z-a.z)/l:0;
+      for(let k=(i===0?0:1);k<=n;k++){
+        const x=a.x+(b.x-a.x)*k/n,z=a.z+(b.z-a.z)*k/n;
+        smp.push({x,z,orig:k===n||(i===0&&k===0),cut:crossed(x,z,own,dx,dz)});
+      }
+    }
+    const out=[];let cur=[];
+    const flush=()=>{if(cur.length>=2)out.push(cur);cur=[];};
+    for(let i=0;i<smp.length;i++){
+      const q=smp[i];
+      if(q.cut){flush();continue;}
+      const edge=!smp[i-1]||smp[i-1].cut||!smp[i+1]||smp[i+1].cut;
+      if(q.orig||edge)cur.push({x:q.x,z:q.z});
+    }
+    flush();return out;
+  };
+  const add=(path,own,w,y,batch)=>{for(const r of runs(path,own)){const g=ribbonGeometry(r,w,y);if(g)batch.push(g);}};
+  for(const road of pendingSides){
+    const {points,width}=road;
+    add(offsetPath(points,width/2+.9),road,1.8,.026,sidewalkBatches);
+    add(offsetPath(points,-(width/2+.9)),road,1.8,.026,sidewalkBatches);
+    add(offsetPath(points,width/2+.07),road,.16,.11,curbBatches);
+    add(offsetPath(points,-(width/2+.07)),road,.16,.11,curbBatches);
+  }
+}
 function addRoad(points,width,kind,oneway){
   if(points.length<2)return;
   const pedestrian=['footway','path','pedestrian','steps','cycleway'].includes(kind);
+  const roadLine={points,width,kind,oneway};
   const surface=ribbonGeometry(points,width,pedestrian ? .037 : .045);
   if(surface)(pedestrian?sidewalkBatches:roadBatches).push(surface);
   if(!pedestrian&&!['motorway','motorway_link','trunk'].includes(kind)){
-    const left=offsetPath(points,width/2+.9),right=offsetPath(points,-(width/2+.9));
-    const gl=ribbonGeometry(left,1.8,.026),gr=ribbonGeometry(right,1.8,.026);
-    if(gl)sidewalkBatches.push(gl);if(gr)sidewalkBatches.push(gr);
-    const cl=ribbonGeometry(offsetPath(points,width/2+.07),.16,.11),cr=ribbonGeometry(offsetPath(points,-(width/2+.07)),.16,.11);
-    if(cl)curbBatches.push(cl);if(cr)curbBatches.push(cr);
+    pendingSides.push(roadLine);   // built after every road is known, so they can be cut where another road crosses
   }
-  if(!pedestrian)allRoadLines.push({points,width,kind,oneway});
+  if(!pedestrian)allRoadLines.push(roadLine);
   if(!pedestrian){
     junctionEnds.push({point:points[0],radius:width/2});
     junctionEnds.push({point:points[points.length-1],radius:width/2});
@@ -1544,6 +1598,7 @@ async function load(){
     addRoundaboutDetails();
     // Close multi-road junctions before batching to avoid visible holes at crossings.
     addJunctionPatches();
+    buildRoadsides();
     {const sprayMesh=spray.build();sprayMesh.userData.noDrape=true;scene.add(sprayMesh);}
     // Merge static geometry into a handful of meshes. This cuts thousands of
     // individual building draw calls down to one per facade material on mobile.
