@@ -146,11 +146,23 @@ jobs:
             done
           done
           find web-demo/assets/materials -type f -printf '%p %k KB\\n'
+      - name: Publish both supported game URLs
+        run: |
+          rm -rf /tmp/project-syria-pages
+          mkdir -p /tmp/project-syria-pages/web-demo
+          # The workflow source folder is web-demo, but older shared links point to /web-demo/.
+          # Publish the same relative-path app at both the project root and that legacy path.
+          cp -a web-demo/. /tmp/project-syria-pages/
+          cp -a web-demo/. /tmp/project-syria-pages/web-demo/
+          touch /tmp/project-syria-pages/.nojekyll
+          touch /tmp/project-syria-pages/web-demo/.nojekyll
+          test -s /tmp/project-syria-pages/index.html
+          test -s /tmp/project-syria-pages/web-demo/index.html
       - uses: actions/configure-pages@v5
       # Each fresh workflow run creates exactly one github-pages artifact.
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web-demo
+          path: /tmp/project-syria-pages
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - id: deployment
         uses: actions/deploy-pages@v4
