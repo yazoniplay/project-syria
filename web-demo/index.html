@@ -50,6 +50,7 @@ import { createHorizon, HAZE, FOG_DENSITY, FOG_NEAR, FOG_FAR } from './js/horizo
 import { createTreeModels, createShrubModels } from './js/trees.js';
 import { createChunker, mergeStaticGroup } from './js/chunking.js';
 import { createTraffic } from './js/vehicles.js';
+import { createPoliceDispatch } from './js/police.js';
 import { createPeople } from './js/people.js';
 import { createFlag, createBillboard } from './js/props.js';
 import { createSites } from './js/compound.js';
@@ -401,7 +402,7 @@ const markingMat=new THREE.MeshStandardMaterial({color:0xf1e8cf,roughness:.9});
 const curbMat=new THREE.MeshStandardMaterial({color:0x8c877d,roughness:1});
 const markingBatches=[],curbBatches=[],junctionEnds=[],roundaboutLines=[],tunnelRoadFeatures=[];
 let siteReplaces=()=>false,siteClipRoad=pts=>[pts];
-let roundaboutRing=null,traffic=null,roadProps=null,people=null,billboard=null;const flagProps=[];
+let roundaboutRing=null,traffic=null,roadProps=null,people=null,billboard=null,policeDispatch=null;const flagProps=[];
 let roundaboutFountainCenter=null,roundaboutFountainRadius=19.35;
 function offsetPath(points,offset){return points.map((p,i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return{x:p.x-dz/l*offset,z:p.z+dx/l*offset};});}
 function pointAlong(points,distance){
@@ -1740,6 +1741,7 @@ function buildLifeAndProps(){
   roadProps=createRoadProps(THREE,mergeGeometries,scene,renderer,{net:traffic.net,sim:traffic.sim,roads,terrain:terrainH});
   const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
   people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,renderer,net:traffic.net,terrain:terrainH,groundY:.03});
+   policeDispatch=createPoliceDispatch(THREE,mergeGeometries,scene,{groundHeight});
   // Syrian flag on a tall pole in open ground near the square.
   const flagSpot=findOpenSpot({cx:c.x,cz:c.z,minR:70,maxR:240,roadClear:9,bldClear:14,prefer:-Math.PI/2,weight:12});
   if(flagSpot)flagProps.push(createFlag(THREE,scene,{x:flagSpot.x,y:groundHeight(flagSpot.x,flagSpot.z),z:flagSpot.z,poleHeight:32,width:10.5,windYaw:.5}));
@@ -2011,7 +2013,8 @@ function tick(){requestAnimationFrame(tick);const dt=Math.min(clock.getDelta(),.
  guard('player',()=>{updatePlayer(dt);updateAutoCinematic();buildingChunker.update(camera);});
  guard('traffic',()=>{if(traffic){traffic.update(dt,camera);if(!drivenVehicle){const nearby=traffic.findNearbyParked(player.position.x,player.position.z,9.5);document.body.classList.toggle('near-car',!!nearby);if(nearby)vehicleActionButton.textContent='ENTER '+nearby.model.toUpperCase();else vehicleActionButton.textContent='GET CLOSER TO A CAR';}}});
  guard('props',()=>{if(roadProps)roadProps.update();if(people)people.update(dt,clock.elapsedTime,camera);for(const f of flagProps)f.update(clock.elapsedTime);if(billboard)billboard.update(clock.elapsedTime);});
- guard('effects',()=>{spray.update(clock.elapsedTime,renderer,camera);});
+ guard('police',()=>{if(policeDispatch){const v=drivenVehicle;policeDispatch.update(dt,{x:v?v.x:player.position.x,z:v?v.z:player.position.z,heading:v?v.heading:Math.PI/2-yaw,speed:v?v.speed:0,driving:!!v,vehicle:v},traffic,people);}});
+  guard('effects',()=>{spray.update(clock.elapsedTime,renderer,camera);});
  try{fx.render(()=>horizon.render(renderer,scene,camera));}catch(renderError){console.error('Post-processing render failed; using direct renderer:',renderError);try{renderer.setRenderTarget(null);renderer.autoClear=true;renderer.clear();renderer.render(scene,camera);}catch(fallbackError){console.error('Direct scene render failed:',fallbackError);}}
  guard('quality',()=>{gfxMonitor(dt);if(!Number.isFinite(camera.position.x+camera.position.y+camera.position.z)){camera.position.set(player.position.x,player.position.y+2,player.position.z);hint.textContent='Camera reset after an invalid position'}})}tick();
 function resizeGameViewport(){
