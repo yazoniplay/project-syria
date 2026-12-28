@@ -1,14 +1,14 @@
-name: Build map tiles (OSM + Overture + Copernicus DEM)
+name: Build map tiles (OSM + Overture + Terrarium DEM)
 
 on:
   workflow_dispatch:
     inputs:
       name:
         description: Region name (output folder under web-demo/tiles)
-        default: damascus
+        default: damascus-core
       bbox:
         description: "west south east north (WGS84)"
-        default: "36.194 33.446 36.360 33.581"
+        default: "36.232 33.478 36.322 33.550"
   push:
     paths:
       - ".github/workflows/build-tiles.yml"
@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      NAME: ${{ github.event.inputs.name || 'damascus' }}
-      BBOX: ${{ github.event.inputs.bbox || '36.194 33.446 36.360 33.581' }}
+      NAME: ${{ github.event.inputs.name || 'damascus-core' }}
+      BBOX: ${{ github.event.inputs.bbox || '36.232 33.478 36.322 33.550' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,7 +32,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
-          python -m pip install overturemaps shapely rasterio numpy
+          python -m pip install overturemaps shapely numpy pillow requests
       - name: OSM extract (Geofabrik Syria)
         run: |
           curl -sSL -o syria.osm.pbf https://download.geofabrik.de/asia/syria-latest.osm.pbf

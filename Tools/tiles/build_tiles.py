@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cut OSM + Overture + Copernicus DEM data into streamable 0.01-degree tiles.
+"""Cut OSM + Overture + Terrarium DEM data into streamable 0.01-degree tiles.
 
 Tile (ix, iy) covers lon [ix/100, ix/100+0.01) and lat [iy/100, iy/100+0.01) -- roughly 0.93 x 1.11 km in Syria.
 All coordinates stay in real WGS84: geometry is stored as integer offsets in 1e-6 degrees (~0.1 m) from the tile's
@@ -226,40 +226,32 @@ def add_building(tiles, g, t, source):
 
 
 def add_dem(tiles, args, bounds):
-    import numpy as np, rasterio
-    from rasterio.merge import merge
+    """Terrain from the AWS Terrarium tiles (SRTM/Copernicus-derived, zoom 13 = ~16 m per pixel at this latitude)."""
+    import io, numpy as np, requests
+    from PIL import Image
+    Z = 13
+    n = 2 ** Z
     west, south, east, north = args.bbox
-    srcs = []
-    for lat in range(math.floor(south), math.floor(north) + 1):
-        for lon in range(math.floor(west), math.floor(east) + 1):
-            tag = f'N{lat:02d}_00_E{lon:03d}_00'
-            key = f'Copernicus_DEM_COG_10_{tag}_DEM/Copernicus_DEM_COG_10_{tag}_DEM.tif'
-            candidates = [f'/vsis3/copernicus-dem-30m/{key}',
-                          f'https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/{key}',
-                          f'https://copernicus-dem-30m.s3.amazonaws.com/{key}']
-            for url in candidates:
-                try:
-                    with rasterio.Env(AWS_NO_SIGN_REQUEST='YES', AWS_REGION='eu-central-1', GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR'):
-                        srcs.append(rasterio.open(url))
-                    print('DEM tile', tag, 'from', url.split('/')[2] if url.startswith('http') else 'vsis3')
-                    break
-                except Exception as e:
-                    print('DEM candidate failed:', url, str(e)[:120], file=sys.stderr)
-            else:
-                raise SystemExit(f'No Copernicus DEM source reachable for {tag}')
-    with rasterio.Env(AWS_NO_SIGN_REQUEST='YES', AWS_REGION='eu-central-1'):
-        arr, tr = merge(srcs, bounds=(west - 0.01, south - 0.01, east + 0.01, north + 0.01), nodata=-32768)
-    dem = arr[0].astype('float64')
-    dem[dem <= -9999] = np.nan
-    inv = ~tr
+    def gx(lon): return (lon + 180) / 360 * n
+    def gy(lat):
+        r = math.radians(lat)
+        return (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * n
+    tx0, tx1 = int(gx(west - 0.01)), int(gx(east + 0.01))
+    ty0, ty1 = int(gy(north + 0.01)), int(gy(south - 0.01))
+    dem = np.zeros(((ty1 - ty0 + 1) * 256, (tx1 - tx0 + 1) * 256))
+    for ty in range(ty0, ty1 + 1):
+        for tx in range(tx0, tx1 + 1):
+            r = requests.get(f'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{Z}/{tx}/{ty}.png', timeout=60)
+            r.raise_for_status()
+            im = np.asarray(Image.open(io.BytesIO(r.content)).convert('RGB'), dtype='float64')
+            dem[(ty - ty0) * 256:(ty - ty0 + 1) * 256, (tx - tx0) * 256:(tx - tx0 + 1) * 256] = im[..., 0] * 256 + im[..., 1] + im[..., 2] / 256 - 32768
+    print(f'DEM: {(tx1 - tx0 + 1) * (ty1 - ty0 + 1)} Terrarium tiles at z{Z}, range {dem.min():.0f}..{dem.max():.0f} m')
     def sample(lon, lat):
-        x, y = inv * (lon, lat)
-        x -= 0.5; y -= 0.5
+        x = (gx(lon) - tx0) * 256 - 0.5; y = (gy(lat) - ty0) * 256 - 0.5
         x0, y0 = int(math.floor(x)), int(math.floor(y))
         x0 = min(max(x0, 0), dem.shape[1] - 2); y0 = min(max(y0, 0), dem.shape[0] - 2)
         fx, fy = min(max(x - x0, 0), 1), min(max(y - y0, 0), 1)
-        v = (dem[y0, x0] * (1 - fx) * (1 - fy) + dem[y0, x0 + 1] * fx * (1 - fy) + dem[y0 + 1, x0] * (1 - fx) * fy + dem[y0 + 1, x0 + 1] * fx * fy)
-        return 0.0 if math.isnan(v) else float(v)
+        return float(dem[y0, x0] * (1 - fx) * (1 - fy) + dem[y0, x0 + 1] * fx * (1 - fy) + dem[y0 + 1, x0] * (1 - fx) * fy + dem[y0 + 1, x0 + 1] * fx * fy)
     # DEM for every tile that touches the bbox, including empty ones, so terrain is continuous
     xs, ys = tile_range(bounds.bounds)
     for ix in xs:
@@ -274,6 +266,6 @@ if __name__ == '__main__':
     ap.add_argument('--bbox', nargs=4, type=float, metavar=('W', 'S', 'E', 'N'), required=True)
     ap.add_argument('--osm', required=True, help='GeoJSON or GeoJSON-seq of OSM features')
     ap.add_argument('--overture', help='Overture buildings GeoJSON')
-    ap.add_argument('--dem', action='store_true', help='sample Copernicus GLO-30 (needs internet)')
+    ap.add_argument('--dem', action='store_true', help='sample AWS Terrarium elevation tiles (needs internet)')
     ap.add_argument('--out', required=True)
     build(ap.parse_args())
