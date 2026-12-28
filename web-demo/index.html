@@ -1740,7 +1740,16 @@ function buildLifeAndProps(){
   traffic=createTraffic(THREE,mergeGeometries,scene,{roads:roads.concat(underRoads),roundabout,rand:rng,terrain,groundY:.05,maxCars:260,density:.38,range:280});
   roadProps=createRoadProps(THREE,mergeGeometries,scene,renderer,{net:traffic.net,sim:traffic.sim,roads,terrain:terrainH});
   const ring=(r)=>{const pts=[],n=Math.round(r*1.6);for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pts.push({x:c.x+Math.cos(a)*r,z:c.z+Math.sin(a)*r});}return pts;};
-  people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4),spacing:11},{points:ring(27.6),spacing:15},{points:ring(36.5),spacing:20}],rand:rng,renderer,net:traffic.net,terrain:terrainH,groundY:.03});
+  // Places pedestrians choose to go: bus stops to wait at, and spots around the square to stand and watch.
+  const pedPois=[];
+  for(const p of roadProps.places.bus_stop||[])pedPois.push({x:p.x,z:p.z,weight:1.3,dwell:[12,40]});
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2;pedPois.push({x:c.x+Math.cos(a)*28.5,z:c.z+Math.sin(a)*28.5,weight:1.6,dwell:[10,50]});}
+  const pedCars=[];
+  const pedPlayer={x:0,z:0};
+  people=createPeople(THREE,mergeGeometries,scene,{roads,circles:[{points:ring(24.4)},{points:ring(27.6)},{points:ring(36.5)}],rand:rng,renderer,net:traffic.net,terrain:terrainH,groundY:.03,pois:pedPois,spawnCentre:c,
+    // the brain reads the live traffic (and the car the player is driving) so people wait for gaps and never step into a body
+    getCars:()=>{const cars=traffic.sim.cars;if(!drivenVehicle)return cars;pedCars.length=0;for(const car of cars)pedCars.push(car);pedCars.push({x:drivenVehicle.x,z:drivenVehicle.z,th:drivenVehicle.heading,v:Math.abs(drivenVehicle.speed),hw:drivenVehicle.width/2,wb:drivenVehicle.length*.65});return pedCars;},
+    getPlayer:()=>{if(drivenVehicle)return null;pedPlayer.x=player.position.x;pedPlayer.z=player.position.z;return pedPlayer;}});
    policeDispatch=createPoliceDispatch(THREE,mergeGeometries,scene,{groundHeight});
   // Syrian flag on a tall pole in open ground near the square.
   const flagSpot=findOpenSpot({cx:c.x,cz:c.z,minR:70,maxR:240,roadClear:9,bldClear:14,prefer:-Math.PI/2,weight:12});
