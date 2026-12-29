@@ -35,7 +35,7 @@ body.cinematic #audioToggle,body.cinematic #audioPanel{display:none!important}
 <body>
 <div id="view"></div>
 <div id="rotate"><div><svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="40" rx="4"/><path d="M14 54c8 6 24 6 34 0M44 50l5 3-3 5"/></svg><p>Rotate your phone to play in landscape</p></div></div><div id="top"><div class="panel status" id="status"></div></div>
-<button id="cinematicToggle" type="button" aria-pressed="false">HIDE UI</button><button id="autoCinematic" type="button" aria-pressed="false">RECORD TOUR</button><button id="audioToggle" type="button" aria-expanded="false">SOUND</button><section id="audioPanel" aria-label="Audio settings"><header><span>WORLD AUDIO</span><button id="audioClose" type="button" aria-label="Close audio settings">×</button></header><label class="audioRow">Master<input id="audioMaster" type="range" min="0" max="1" step=".01" value=".90"><output>90</output></label><label class="audioRow">Music<input id="audioMusic" type="range" min="0" max="1" step=".01" value=".88"><output>88</output></label><label class="audioRow">City<input id="audioAmbience" type="range" min="0" max="1" step=".01" value=".96"><output>96</output></label><label class="audioRow">Effects<input id="audioEffects" type="range" min="0" max="1" step=".01" value=".90"><output>90</output></label><button id="audioMute" type="button" style="width:100%;padding:9px;border:1px solid #ffffff35;border-radius:9px;background:#ffffff10;color:#fff;font-weight:800;font-size:10px">MUTE AUDIO</button></section><button id="lighting" type="button">NIGHT MODE</button><button id="cameraMode" type="button">THIRD PERSON</button><button id="flyMode" type="button">FLY: OFF</button><button id="quality" type="button">GFX: AUTO</button><div id="cross"></div><div id="hint">Loading the offline map tile…</div>
+<button id="cinematicToggle" type="button" aria-pressed="false">HIDE UI</button><button id="autoCinematic" type="button" aria-pressed="false">RECORD DAY VS NIGHT DRIVE</button><button id="audioToggle" type="button" aria-expanded="false">SOUND</button><section id="audioPanel" aria-label="Audio settings"><header><span>WORLD AUDIO</span><button id="audioClose" type="button" aria-label="Close audio settings">×</button></header><label class="audioRow">Master<input id="audioMaster" type="range" min="0" max="1" step=".01" value=".90"><output>90</output></label><label class="audioRow">Music<input id="audioMusic" type="range" min="0" max="1" step=".01" value=".88"><output>88</output></label><label class="audioRow">City<input id="audioAmbience" type="range" min="0" max="1" step=".01" value=".96"><output>96</output></label><label class="audioRow">Effects<input id="audioEffects" type="range" min="0" max="1" step=".01" value=".90"><output>90</output></label><button id="audioMute" type="button" style="width:100%;padding:9px;border:1px solid #ffffff35;border-radius:9px;background:#ffffff10;color:#fff;font-weight:800;font-size:10px">MUTE AUDIO</button></section><button id="lighting" type="button">NIGHT MODE</button><button id="cameraMode" type="button">THIRD PERSON</button><button id="flyMode" type="button">FLY: OFF</button><button id="quality" type="button">GFX: AUTO</button><div id="cross"></div><div id="hint">Loading the offline map tile…</div>
 <div id="controls"><div id="stick"></div></div><div id="look"></div><button id="jump" type="button">JUMP</button><button id="sprint" type="button">SPRINT</button><button id="flyDown" type="button">DOWN</button><button id="vehicleAction" type="button">GET CLOSER TO A CAR</button><button id="gas" type="button">GAS</button><button id="brake" type="button">BRAKE</button>
 <div id="footer"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · CC0 vegetation & street assets · PBR surfaces</div>
 <script>addEventListener('error',e=>{const h=document.querySelector('#hint');if(h&&/Loading/.test(h.textContent)){h.style.opacity='1';h.textContent='Startup error: '+String(e.message||e.error).slice(0,160)}});addEventListener('unhandledrejection',e=>{const h=document.querySelector('#hint');if(h&&/Loading/.test(h.textContent))h.textContent='Startup error: '+String(e.reason&&e.reason.message||e.reason).slice(0,160)})</script>
@@ -69,7 +69,7 @@ const cinematicToggleUI=enabled=>{document.body.classList.toggle('cinematic',ena
 cinematicToggle.addEventListener('click',()=>cinematicToggleUI(!document.body.classList.contains('cinematic')));
 function finishCinematicRecording(){
  if(cinematicRecorder&&cinematicRecorder.state!=='inactive')cinematicRecorder.stop();
- autoCinematic=false;autoCinematicButton.classList.remove('active');autoCinematicButton.textContent='RECORD TOUR';autoCinematicButton.setAttribute('aria-pressed','false');
+ autoCinematic=false;autoCinematicButton.classList.remove('active');autoCinematicButton.textContent='RECORD DAY VS NIGHT DRIVE';autoCinematicButton.setAttribute('aria-pressed','false');
 }
 autoCinematicButton.addEventListener('click',()=>{
  if(autoCinematic){finishCinematicRecording();return;}
@@ -82,7 +82,7 @@ autoCinematicButton.addEventListener('click',()=>{
   cinematicRecorder.ondataavailable=e=>{if(e.data&&e.data.size)cinematicChunks.push(e.data);};
   cinematicRecorder.onstop=()=>{
    const blob=new Blob(cinematicChunks,{type:cinematicRecorder.mimeType||'video/webm'});
-   if(blob.size){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='project-syria-cinematic.webm';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+   if(blob.size){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='project-syria-day-vs-night-drive.webm';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
    stream.getTracks().forEach(track=>track.stop());cinematicRecorder=null;cinematicChunks=[];
   };
   cinematicRecorder.start(500);autoCinematic=true;autoCinematicStart=performance.now();
@@ -1919,18 +1919,18 @@ function updateAutoCinematic(){
  // Each composition has its own real landmark anchor. Saif is ~80 m east and ~67 m
  // north of the spawn origin; framing everything around the fountain hid the monument.
  const shots=[
-  {t:0,d:7,p:[-150,105,145],a:[0,5,0],f:64,move:[18,-8,-18],look:[0,0,0],anchor:"circle"},
-  {t:7,d:7,p:[-38,5,42],a:[-68,1,62],f:55,move:[-12,.3,-8],look:[-8,0,-8],anchor:"circle"},
-  {t:14,d:7,p:[-25,17,30],a:[0,15,0],f:43,move:[18,-1,-10],look:[0,1,0],anchor:"saif"},
-  {t:21,d:7,p:[-24,6,18],a:[0,12,0],f:48,move:[20,1,-7],look:[0,0,0],anchor:"opera"},
-  {t:28,d:7,p:[-30,4,-35],a:[-62,1,-65],f:52,move:[16,.3,10],look:[-10,0,-8],anchor:"circle"},
-  {t:35,d:7,p:[-12,31,9],a:[0,17,0],f:39,move:[10,-3,-5],look:[0,0,0],anchor:"saif"},
-  {t:42,d:8,p:[-13,5,10],a:[0,1,0],f:56,move:[-5,0,-4],look:[0,0,0],anchor:"pedestrians",pedestrian:true},
-  {t:50,d:8,p:[-115,105,120],a:[0,0,0],f:68,move:[24,-24,-20],look:[0,0,0],anchor:"circle"},
-  {t:58,d:7,p:[-130,90,130],a:[0,4,0],f:64,move:[-10,3,14],look:[0,0,0],anchor:"circle"}
+  {t:0,d:8,p:[-42,3,66],a:[-42,2,18],f:72,move:[-3,0,-24],look:[0,0,-24],anchor:"circle"},
+  {t:8,d:8,p:[-45,3,42],a:[-45,2,8],f:72,move:[-8,0,-18],look:[-8,0,-18],anchor:"circle"},
+  {t:16,d:8,p:[-53,3,24],a:[-38,2,8],f:72,move:[-18,0,-8],look:[-18,0,-8],anchor:"circle"},
+  {t:24,d:8,p:[-71,3,16],a:[-56,2,0],f:72,move:[-20,0,8],look:[-20,0,8],anchor:"circle"},
+  {t:32,d:8,p:[-42,3,66],a:[-42,2,18],f:72,move:[-3,0,-24],look:[0,0,-24],anchor:"circle"},
+  {t:40,d:8,p:[-45,3,42],a:[-45,2,8],f:72,move:[-8,0,-18],look:[-8,0,-18],anchor:"circle"},
+  {t:48,d:8,p:[-53,3,24],a:[-38,2,8],f:72,move:[-18,0,-8],look:[-18,0,-8],anchor:"circle"},
+  {t:56,d:8,p:[-71,3,16],a:[-56,2,0],f:72,move:[-20,0,8],look:[-20,0,8],anchor:"circle"}
  ];
  const elapsed=(performance.now()-autoCinematicStart)/1000;
- if(elapsed>=65){finishCinematicRecording();cinematicShotIndex=-1;cinematicPedestrian=null;return;}
+ const desiredNight=elapsed>=32;if(nightMode!==desiredNight)setNightMode(desiredNight);
+ if(elapsed>=64){finishCinematicRecording();cinematicShotIndex=-1;cinematicPedestrian=null;return;}
  let i=0;while(i<shots.length-1&&elapsed>=shots[i+1].t)i++;
  const shot=shots[i],local=Math.max(0,Math.min(1,(elapsed-shot.t)/shot.d));
  const anchor=shot.anchor==="saif"?saif:shot.anchor==="opera"?opera:circle;
