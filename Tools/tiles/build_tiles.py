@@ -10,7 +10,7 @@ Tile JSON:
   {"ix","iy","lon0","lat0","u":1e-6,
    "dem": {"n":33,"min":..,"h":[...metres above sea level, row-major from SW, rows = south->north]},
    "roads":[{"k":highway,"w":width_m,"o":oneway,"b":bridge,"t":tunnel,"l":layer,"n":name,"p":[dlon,dlat,...]}],
-   "buildings":[{"p":[dlon,dlat,...],"h":height,"lv":levels,"n":name,"s":"overture|osm"}],
+   "buildings":[{"p":[dlon,dlat,...],"h":height,"lv":levels,"n":name,"s":"v"=overture|"o"=osm}],
    "water":[{"k":kind,"p":[...]}], "land":[{"k":landuse,"p":[...]}]}
 """
 import argparse, gzip, json, math, os, sys
@@ -210,7 +210,7 @@ def add_building(tiles, g, t, source):
         ring = ring_coords(p)
         if len(ring) < 3:
             continue
-        b = {'p': to_ints(ring, tile['lon0'], tile['lat0']), 's': source[0]}
+        b = {'p': to_ints(ring, tile['lon0'], tile['lat0']), 's': 'v' if source == 'overture' else 'o'}
         h = t.get('height')
         try:
             if h is not None and float(str(h).replace('m', '')) > 0: b['h'] = round(float(str(h).replace('m', '')), 1)
